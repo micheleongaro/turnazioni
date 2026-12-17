@@ -196,12 +196,16 @@ async function handle(f){
     if(!year)throw new Error('Il foglio “Dati” non ha ancora valori calcolati. Apri il file in Excel, attendi il calcolo, salvalo e riprova.');
     const leap=(year%4===0&&year%100!==0)||year%400===0, days=leap?366:365, J=Date.UTC(year,0,1);
     const idx=s=>{const d=serialDate(s);if(d.y!==year)return -1;return Math.round((Date.UTC(d.y,d.m,d.d)-J)/864e5)};
-    const P=new Map();let filled=0;
+    const P=new Map(),DUP={};let filled=0;
     for(const [rn,m] of dati){if(rn===1)continue;const a=m.get(1),who=String(m.get(2)??'').trim();if(typeof a!=='number'||!who)continue;
       const k=idx(a);if(k<0)continue;const tipo=String(m.get(3)??'').startsWith('Semi')?'S':'T',sq=String(m.get(4)??'').trim()||'-';
       const names=who.toUpperCase()==='CRESPO MAIANDI'?['CRESPO','MAIANDI']:[who];
       for(const n of names){if(!P.has(n))P.set(n,{c:Array(days).fill(''),t:Array(days).fill('-'),s:Array(days).fill('-')});
-        const p=P.get(n);p.c[k]=norm(m.get(6));p.t[k]=tipo;p.s[k]=tipo==='T'?sq:'-';}
+        const p=P.get(n),v=norm(m.get(6));
+        /* stessa persona nello stesso giorno sia come turnista sia come semiturnista (es. semiturnista che passa ai turni): vale la riga da turnista */
+        if(p.t[k]==='T'&&tipo==='S'){if(v&&p.c[k]&&!/^(R|rst)$/.test(p.c[k])&&v!=='A'){(DUP[n]=DUP[n]||[]).push(k)}continue}
+        if(p.t[k]==='S'&&tipo==='T'){if(p.c[k]&&v&&!/^(R|rst)$/.test(v)&&p.c[k]!=='A'){(DUP[n]=DUP[n]||[]).push(k)}}
+        p.c[k]=v;p.t[k]=tipo;p.s[k]=tipo==='T'?sq:'-';}
       filled++}
     if(!filled)throw new Error('Il foglio “Dati” non ha ancora valori calcolati. Apri il file in Excel, attendi il calcolo, salvalo e riprova.');
     /* schema base dei turni A–E dai fogli dei mesi */
@@ -236,6 +240,9 @@ async function handle(f){
     $('sum').innerHTML='';
     for(const [v,l] of [[year,'anno del piano'],[P.size,'persone'],[nT+' / '+nS,'turnisti / semiturnisti'],[ld.getDate()+'/'+(ld.getMonth()+1),'ultimo giorno con turni']]){
       const d=document.createElement('div');const b=document.createElement('b');b.textContent=v;const s=document.createElement('span');s.textContent=l;d.append(b,s);$('sum').append(d)}
+    {const dd=k=>{const x=new Date(year,0,1+k);return String(x.getDate()).padStart(2,'0')+'/'+String(x.getMonth()+1).padStart(2,'0')};const w=Object.entries(DUP);
+     let el=$('w-dup');if(!el){el=document.createElement('p');el.id='w-dup';el.className='msg err';$('ppl').after(el)}
+     el.hidden=!w.length;el.textContent=w.length?'Attenzione: '+w.map(([n,K])=>n+' ha in '+K.length+' giorni sia un turno da turnista sia uno da semiturnista (dal '+dd(K[0])+')').join('; ')+'. Sul sito vale quello da turnista: controlla il foglio dei semiturnisti.':''}
     $('ppl').textContent=[...P.keys()].join(' · ')+(data.trainees.length?'  —  In addestramento: '+data.trainees.map(x=>x.n+(x.from?' dal '+x.from.split('-').reverse().join('/'):'')+(x.to?' al '+x.to.split('-').reverse().join('/'):'')).join(', '):'');
     /* anno bisestile: il 29 febbraio va compilato nella colonna AD del foglio Febbraio */
     const w3=$('w3');w3.hidden=true;
