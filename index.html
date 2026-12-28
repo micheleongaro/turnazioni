@@ -1441,6 +1441,58 @@ async function downloadOrg(btn,msg){btn.disabled=true;msg.textContent='Preparo l
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il PDF. Riprova.'}
   btn.disabled=false}
+/* ---------- Programma annuo in Excel (.xlsx scritto qui, senza librerie) ---------- */
+function xlsxBuild(sheets){
+  const enc=new TextEncoder(),esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const col=n=>{let s='';n++;while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=(n-r-1)/26}return s};
+  const files=[];const add=(name,str)=>files.push([name,enc.encode(str)]);
+  add('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>');
+  add('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  add('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((s,i)=>'<sheet name="'+esc(s.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>');
+  add('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+  add('xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0E6B63"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF2CC"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FFC9D1CE"/></left><right style="thin"><color rgb="FFC9D1CE"/></right><top style="thin"><color rgb="FFC9D1CE"/></top><bottom style="thin"><color rgb="FFC9D1CE"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf borderId="1" applyBorder="1"/><xf fontId="2" applyFont="1"/><xf fillId="3" borderId="1" applyFill="1" applyBorder="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+  sheets.forEach((s,i)=>{
+    const rows=s.rows.map((r,ri)=>'<row r="'+(ri+1)+'">'+r.map((c,ci)=>{const v=c&&typeof c==='object'?c:{v:c};if(v.v==null||v.v==='')return v.s?'<c r="'+col(ci)+(ri+1)+'" s="'+v.s+'"/>':'';return '<c r="'+col(ci)+(ri+1)+'" t="inlineStr"'+(v.s?' s="'+v.s+'"':'')+'><is><t xml:space="preserve">'+esc(v.v)+'</t></is></c>'}).join('')+'</row>').join('');
+    const cols=s.widths?'<cols>'+s.widths.map((w,ci)=>'<col min="'+(ci+1)+'" max="'+(ci+1)+'" width="'+w+'" customWidth="1"/>').join('')+'</cols>':'';
+    const frz=s.freeze?'<sheetViews><sheetView workbookViewId="0"><pane ySplit="'+s.freeze+'" topLeftCell="A'+(s.freeze+1)+'" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>':'';
+    add('xl/worksheets/sheet'+(i+1)+'.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'+frz+cols+'<sheetData>'+rows+'</sheetData></worksheet>')});
+  /* zip senza compressione */
+  const T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0}
+  const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+  const parts=[],central=[];let off=0;
+  for(const [name,data] of files){const nm=enc.encode(name),cr=crc(data),h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,cr,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(h.buffer),nm,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(14,0x21,true);c.setUint32(16,cr,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+data.length}
+  const cl=central.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cl,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function yearPlan(Y){
+  const p2=n=>String(n).padStart(2,'0'),dt=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4)+' '+s.slice(11,16):'';
+  const GD=['','dom','lun','mar','mer','gio','ven','sab'],dn=s=>GD[new Date(s.slice(0,10)+'T12:00').getDay()+1];
+  const G=REP.groups||{},A=Y+'-01-01T00:00',B=(Y+1)+'-01-01T00:00';
+  const who=(g,t)=>{const s=(G[g]&&G[g].segs||[]).find(x=>x.from<=t&&x.to>t);return s?{p:s.p,v:s.v}:null};
+  const last=Object.values(G).flatMap(g=>(g.segs||[]).map(s=>s.to)).sort().pop()||'';
+  const head=(t)=>[{v:t,s:3}];
+  /* riepilogo settimanale: dal venerdì al venerdì */
+  let d=new Date(Y,0,1,12);while(d.getDay()!==5)d.setDate(d.getDate()-1);
+  const R=[head('Programma di reperibilità '+Y+' · Deposito di Cremona'),[(REP.generated?'Dati del '+dt(REP.generated).slice(0,10):'')+(last&&last<B?' · programma disponibile fino al '+dt(last).slice(0,10):'')],[],
+    ['Settimana','CE','Manutenzione','Oleodotti','Amministrazione (sabato)'].map(v=>({v,s:1}))];
+  const iso=x=>x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate());
+  while(iso(d)<(Y+1)+'-01-01'){const f=iso(d),n=new Date(d);n.setDate(n.getDate()+7);const sat=new Date(d);sat.setDate(sat.getDate()+1);
+    const cell=(g,t)=>{const w=who(g,t);return w?{v:w.p+(w.v?' *':''),s:w.v?4:2}:{v:g==='OLE'?'programma non ancora comunicato':'da definire',s:2}};
+    R.push([{v:'ven '+f.slice(8,10)+'/'+f.slice(5,7)+' → ven '+iso(n).slice(8,10)+'/'+iso(n).slice(5,7),s:2},cell('CE',f+'T18:00'),cell('MAN',f+'T18:00'),cell('OLE',f+'T18:00'),cell('AMM',iso(sat)+'T08:00')]);d=n}
+  R.push([],['* = variazione rispetto alla rotazione (in giallo). CE dal venerdì alle 15:10, manutenzione e oleodotti dal venerdì alle 17:00, fino al venerdì successivo.'],['Il programma oleodotti arriva mese per mese dall’appaltatore; le variazioni successive a questa data non sono incluse: per l’ultima versione riscarica il file dal sito.']);
+  const S=[{name:'Riepilogo '+Y,rows:R,widths:[24,26,26,24,28],freeze:4}];
+  for(const [g,nm] of [['CE','CE'],['MAN','Manutenzione'],['OLE','Oleodotti'],['AMM','Amministrazione']]){if(!G[g])continue;
+    const rows=[head((G[g].label||nm)+' · '+Y),[],['Dal','','Al','','Reperibile','Note'].map(v=>({v,s:1}))];
+    for(const s of (G[g].segs||[]).filter(s=>s.to>A&&s.from<B))rows.push([{v:dn(s.from),s:2},{v:dt(s.from),s:2},{v:dn(s.to),s:2},{v:dt(s.to),s:2},{v:s.p,s:s.v?4:2},{v:s.v?'variazione':'',s:s.v?4:2}]);
+    S.push({name:nm,rows,widths:[6,18,6,18,28,14],freeze:3})}
+  return S;
+}
+function downloadYear(btn,msg){try{const now=new Date(),Y=now.getMonth()===11?now.getFullYear()+1:now.getFullYear();const fn='Programma_reperibilita_'+Y+'.xlsx';
+  const a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(yearPlan(Y)));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel. Riprova.'}}
 function drawDownloads(){
   const box=document.getElementById('r-dl');box.innerHTML='';if(repState!=='ok')return;
   const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,ny=m===12?y+1:y,nm=m===12?1:m+1;
@@ -1449,6 +1501,7 @@ function drawDownloads(){
   for(const [yy,mm,lab,cls] of [[y,m,'Programma '+MESI[m-1],'primary'],[ny,nm,'Programma '+MESI[nm-1],'']]){
     const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML=ico;b.append(lab);b.title=(cls?'Mese in corso':'Mese successivo')+': scarica il PDF';b.onclick=()=>downloadMonth(yy,mm,b,msg);box.append(b)}
   if(REP.personale&&REP.personale.people&&REP.personale.people.length){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Organigramma');b.title='Organigramma del deposito: scarica il PDF';b.onclick=()=>downloadOrg(b,msg);box.append(b)}
+  {const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Programma annuo (Excel)');b.title='Tutto l’anno, settimana per settimana: scarica il file Excel';b.onclick=()=>downloadYear(b,msg);box.append(b)}
   box.append(msg);
 }
 function renderRep(){
