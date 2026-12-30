@@ -1498,7 +1498,7 @@ function downloadYear(Y,btn,msg){try{const fn='Programma_reperibilita_'+Y+'.xlsx
 function exPlanSheets(E){
   const GI=['dom','lun','mar','mer','gio','ven','sab'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
   const rows=[[{v:E.title+' · Deposito di Cremona',s:3}],...(E.rules||[]).map(r=>[r]),[],['Data','Giorno','Ora','Squadra','Fascia simulata','CE'].map(v=>({v,s:1}))];
-  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia==='C'?'C se compatibile con lo scenario mensile':i.fascia,i.ce+(i.ceNote?' ('+i.ceNote+')':'')].map(v=>({v,s:2})))}
+  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia==='C'?'C se compatibile con lo scenario mensile':i.fascia,i.ce].map(v=>({v,s:2})))}
   return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,38,40],freeze:(E.rules||[]).length+3}];
 }
 function exListEl(E){
@@ -1509,7 +1509,7 @@ function exListEl(E){
     const ppl=i.turnisti.concat(i.fascia==='C'?[]:i.semi.map(s=>s.replace(/ \((PTA|OL)\)$/,'')));if(me&&ppl.some(x=>x.startsWith(me+' ')||x===me))tr.classList.add('mine');
     for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':''),ppl.join(', ')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}tb.append(tr)}
   t.append(tb);const w=document.createElement('div');w.className='ex-w';w.append(t);det.append(w);
-  const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. ° = Felisari/Ongaro non reperibili quella settimana.';det.append(n);return det}
+  const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. ° = il CE non è il reperibile di quella settimana.';det.append(n);return det}
 function drawDownloads(){
   const box=document.getElementById('r-dl');box.innerHTML='';if(repState!=='ok')return;
   const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,ny=m===12?y+1:y,nm=m===12?1:m+1;
