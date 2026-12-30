@@ -1778,8 +1778,8 @@ function drawDownloads(){
   const btn=(r,lab,title,fn,cls)=>{const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML=ico;b.append(lab);b.title=title;if(fn)b.onclick=()=>fn(b);else b.disabled=true;r.append(b);return b};
   /* riga 1: programma del mese, del mese dopo, organigramma */
   const r1=row();
-  btn(r1,'Programma '+MESI[m-1],'Mese in corso: scarica il PDF',b=>downloadMonth(y,m,b,msg),'primary');
-  btn(r1,'Programma '+MESI[nm-1],'Mese successivo: scarica il PDF',b=>downloadMonth(ny,nm,b,msg));
+  btn(r1,'Programma Reperibilità '+MESI[m-1]+' '+y,'Mese in corso: scarica il PDF',b=>downloadMonth(y,m,b,msg),'primary');
+  btn(r1,'Programma Reperibilità '+MESI[nm-1]+' '+ny,'Mese successivo: scarica il PDF',b=>downloadMonth(ny,nm,b,msg));
   if(REP.personale&&REP.personale.people&&REP.personale.people.length)btn(r1,'Organigramma','Organigramma del deposito: scarica il PDF',b=>downloadOrg(b,msg));
   /* riga 2: reperibili anno in corso e anno dopo */
   const r2=row();
@@ -1799,7 +1799,7 @@ function drawDownloads(){
   /* riga 4: scenari del mese (ordine di servizio RSPP) */
   const ymc=y+'-'+String(m).padStart(2,'0'),ymn=ny+'-'+String(nm).padStart(2,'0'),canSc=!!(window.WHO&&WHO.t&&SC_EDITORS.includes(WHO.n));
   if(scenOf(ymc)||scenOf(ymn)||canSc){const r4=row();
-    for(const [ym,mm] of [[ymc,m],[ymn,nm]])if(scenOf(ym))btn(r4,'Scenario '+MESI[mm-1]+' (PDF)','Ordine di servizio dell’RSPP: '+scenOf(ym).sum,b=>downloadScen(ym,b,msg));
+    for(const [ym,mm] of [[ymc,m],[ymn,nm]])if(scenOf(ym))btn(r4,'Scenario Esercitazione di '+MESI[mm-1].charAt(0).toUpperCase()+MESI[mm-1].slice(1)+' '+ym.slice(0,4),'Ordine di servizio dell’RSPP: '+scenOf(ym).sum,b=>downloadScen(ym,b,msg));
     if(canSc){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Carica scenario del mese';b.title='Carica l’email (.msg) o il PDF dell’ordine di servizio dell’RSPP';b.onclick=()=>scenUpload(box,msg);r4.append(b)}}
   box.append(msg);
 }
