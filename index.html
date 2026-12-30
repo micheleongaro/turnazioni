@@ -1311,7 +1311,8 @@ async function loadRep(){
   if(REP){const inRep=(REP.groups.OLE&&REP.groups.OLE.segs)?REP.groups.OLE:null;REP.groups.OLE=inRep||{segs:[]};try{const r=await fetch('oleodotti.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.segs&&(!inRep||String(o.generated||'')>String(inRep.generated||'')))REP.groups.OLE={segs:o.segs,generated:o.generated}}}catch(e){}}
   /* accordi: file a parte, aggiornato da Claude */
   if(REP){try{const r=await fetch('accordi.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.accordi=o.items;if(location.hash==='#calendario')renderCal()}}}catch(e){}
-    try{const r=await fetch('esercitazioni.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o){REP.exRoot=o.programs?o:{schema:o.schema||null,programs:{[o.year]:o}};if(location.hash==='#reperibilita')renderRep()}}}catch(e){}}
+    try{const r=await fetch('esercitazioni.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o){REP.exRoot=o.programs?o:{schema:o.schema||null,programs:{[o.year]:o}};if(location.hash==='#reperibilita')renderRep()}}}catch(e){}
+    try{const r=await fetch('scenari.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.scen=o;if(location.hash==='#reperibilita')renderRep()}}}catch(e){}}
   if(location.hash==='#reperibilita')renderRep();
   if(location.hash==='#sostituti')renderSost();
 }
@@ -1513,7 +1514,7 @@ function downloadYear(Y,btn,msg){try{const fn='Programma_reperibilita_'+Y+'.xlsx
 function exPlanSheets(E){
   const GI=['dom','lun','mar','mer','gio','ven','sab'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
   const rows=[[{v:E.title+' · Deposito di Cremona',s:3}],...(E.rules||[]).map(r=>[r]),[],['Data','Giorno','Ora','Squadra','Fascia simulata','CE'].map(v=>({v,s:1}))];
-  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia==='C'?'C se compatibile con lo scenario mensile':i.fascia,i.ce].map(v=>({v,s:2})))}
+  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,exFasciaTxt(i),i.ce].map(v=>({v,s:2})))}
   return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,38,40],freeze:(E.rules||[]).length+3}];
 }
 /* partecipanti calcolati al momento dal piano turni caricato (si aggiornano da soli a ogni nuovo piano) */
@@ -1530,7 +1531,7 @@ function exCrew(i){
   const tur=[],sem=[];
   for(const p of DATA.people){const c=(C(p)[k]||'').toUpperCase();
     if(p.t[k]==='T'&&c===want)tur.push(p.n);
-    else if(p.t[k]==='S'&&i.fascia!=='C'&&/^[BC][12]$/.test(c)){const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)sem.push(p.n)}}
+    else if(p.t[k]==='S'&&exEffF(i)!=='C'&&/^[BC][12]$/.test(c)){const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)sem.push(p.n)}}
   return {ok:tc===want,keys:tur.concat(sem),names:tur.concat(sem).map(full)};
 }
 /* PDF delle esercitazioni di un mese (A4 orizzontale), con i partecipanti presi dal piano turni del momento */
@@ -1539,10 +1540,17 @@ function exMonthPdf(E,Y,M){
   const GI=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
   const L=34,R=doc.W-34,mid=[.36,.41,.39],red=[.71,.21,.12],grey=[.93,.94,.93];let y=doc.H-40;
   doc.text(L,y,'Esercitazioni di emergenza · '+MS[M-1]+' '+Y,{size:16,bold:true});
-  doc.text(R,y+2,'Deposito di Cremona · '+(E.title||''),{size:7.5,color:mid,align:'right'});y-=10;
+  doc.text(R,y+2,'Deposito di Cremona'+(E.title?' · '+E.title:''),{size:7.5,color:mid,align:'right'});y-=10;
   doc.line(L,y,R,y,{lw:1});y-=16;
   for(const r of (E.rules||[])){doc.text(L,y,r,{size:6.8,color:mid,max:R-L});y-=9}
   y-=8;
+  const sc=scenOf(Y+'-'+String(M).padStart(2,'0'));
+  if(sc){const wr=(t,w,sz)=>{const o=[];let c='';for(const x of String(t).split(/\s+/)){const n=c?c+' '+x:x;if(c&&doc.width(n,sz)>w){o.push(c);c=x}else c=n}if(c)o.push(c);return o};
+    doc.rect(L,y-4,3,12,{fill:[.71,.21,.12]});doc.text(L+10,y,'Scenario del mese',{size:9,bold:true});
+    doc.text(R,y,(sc.c===true?'fascia C compatibile':sc.c===false?'fascia C non compatibile: le esercitazioni in C si fanno in fascia A':'compatibilità con la fascia C da valutare')+(sc.fname?' · ordine di servizio: '+sc.fname:''),{size:6.6,color:mid,align:'right'});y-=13;
+    for(const l of wr(sc.sum,R-L-10,8.6)){doc.text(L+10,y,l,{size:8.6});y-=11}
+    if(sc.req&&sc.req.length){y-=2;doc.text(L+10,y,'Il rapporto deve riportare:',{size:7,bold:true,color:mid});y-=9;for(const r of sc.req)for(const [j,l] of wr(r,R-L-24,6.8).entries()){doc.text(L+(j?24:14),y,(j?'':'· ')+l,{size:6.8,color:mid});y-=8.5}}
+    y-=10}
   const cols=[['Data',62],['Giorno',66],['Ora',36],['Squadra',48],['Fascia simulata',112],['CE',140],['Partecipanti (dal piano turni)',0]];let x=L;for(const c of cols){c[2]=x;x+=c[1]}cols[6][1]=R-cols[6][2];
   const head=()=>{doc.rect(L,y-5,R-L,17,{fill:grey});for(const c of cols)doc.text(c[2]+4,y,c[0],{size:7.4,bold:true});y-=18};head();
   const wrap=(t,w,sz)=>{const out=[];let cur='';for(const wd of t.split(', ')){const n=cur?cur+', '+wd:wd;if(cur&&doc.width(n,sz)>w){out.push(cur+',');cur=wd}else cur=n}if(cur)out.push(cur);return out};
@@ -1551,7 +1559,7 @@ function exMonthPdf(E,Y,M){
     const cr=exCrew(i),d=new Date(i.date+'T12:00'),pw=cols[6][1]-8;
     let pl=cr?wrap(cr.names.join(', ')||'nessuno in turno a quell’ora',pw,7.6):['piano turni non ancora caricato'];
     const notes=[];if(cr&&!cr.ok)notes.push(['Squadra '+i.team+' non in turno a quell’ora: da ripianificare',red]);if(i.changed)notes.push(['Data/ora modificata da '+i.changed.by,mid]);if(i.ceNote)notes.push(['CE di reperibilità',mid]);
-    const fl=i.fascia==='C'?['C se compatibile','con lo scenario mensile']:[i.fascia],h=Math.max(pl.length,fl.length,1)*10+notes.length*9+8;
+    const fx=exFasciaTxt(i),fl=fx.length>16?[fx.split(' ')[0]+' '+fx.split(' ').slice(1,3).join(' '),fx.split(' ').slice(3).join(' ')]:[fx],h=Math.max(pl.length,fl.length,1)*10+notes.length*9+8;
     if(y-h<40){doc.text(R,20,'segue',{size:6,color:mid,align:'right'});doc.page();y=doc.H-40;head()}
     const v=[i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,'',i.ce];fl.forEach((t,j)=>doc.text(cols[4][2]+4,y-j*10,t,{size:j?7.4:8.4,color:j?mid:[0,0,0]}));
     v.forEach((t,j)=>doc.text(cols[j][2]+4,y,t||'',{size:8.4,bold:j===0,max:cols[j][1]-8}));
@@ -1567,6 +1575,88 @@ async function downloadExMonth(E,Y,M,btn,msg){btn.disabled=true;msg.textContent=
   try{await ensureFonts();const fn='Esercitazioni_'+Y+'_'+String(M).padStart(2,'0')+'.pdf',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exMonthPdf(E,Y,M)],{type:'application/pdf'}));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}
   catch(e){msg.textContent='Non sono riuscito a creare il PDF. Riprova.'}
   btn.disabled=false}
+/* ---------- Scenari mensili delle esercitazioni (ordine di servizio RSPP) ----------
+   scenari.json (cifrato): {items:{"AAAA-MM":{sum,c,req,subject,from,date,fname,by,at}}}; c: true = fascia C compatibile, false = no (si fa in fascia A), null = da valutare
+   scenari/AAAA-MM.json (cifrato): {name,b64} con il PDF dell'ordine di servizio. Caricano dal sito le persone in SC_EDITORS. */
+const SC_EDITORS=['ONGARO MICHELE','FELISARI ROBERTO','TREGATTINI LIVIO','DI DIO SIMONE'];
+const scenOf=d=>(REP&&REP.scen&&REP.scen.items&&REP.scen.items[String(d).slice(0,7)])||null;
+const exEffF=i=>{if(i.fascia!=='C')return i.fascia;const s=scenOf(i.date);return s&&s.c===false?'A':'C'};
+function exFasciaTxt(i,short){if(i.fascia!=='C')return i.fascia+(short&&i.fascia!=='A'?' (simulata)':'');const s=scenOf(i.date);
+  if(s&&s.c===true)return short?'C (simulata)':'C';if(s&&s.c===false)return short?'A (scenario non adatto alla C)':'A (scenario non compatibile con la fascia C)';
+  return short?'C (simulata, se compatibile)':'C se compatibile con lo scenario mensile'}
+/* lettura di un messaggio Outlook .msg (formato CFB): oggetto, mittente, testo e allegati */
+function msgParse(ab){
+  const d=new DataView(ab),u8=new Uint8Array(ab);if(d.getUint32(0,true)!==0xE011CFD0)throw new Error('Non è un file .msg di Outlook.');
+  const ss=1<<d.getUint16(30,true),mss=1<<d.getUint16(32,true),nfat=d.getUint32(44,true),dirst=d.getUint32(48,true),mcut=d.getUint32(56,true),mfst=d.getUint32(60,true),difst=d.getUint32(68,true),ndif=d.getUint32(72,true);
+  const so=i=>512+i*ss,difat=[];for(let k=0;k<109;k++)difat.push(d.getUint32(76+k*4,true));
+  let s=difst;for(let n=0;n<ndif;n++){for(let k=0;k<ss/4-1;k++)difat.push(d.getUint32(so(s)+k*4,true));s=d.getUint32(so(s)+ss-4,true)}
+  const fat=[];for(const i of difat.slice(0,nfat))for(let k=0;k<ss/4;k++)fat.push(d.getUint32(so(i)+k*4,true));
+  const chain=s=>{const o=[];let g=0;while(s<0xFFFFFFFA&&g++<1e6){o.push(s);s=fat[s]}return o};
+  const cat=(ids,sz,blk,off)=>{const out=new Uint8Array(ids.length*sz);ids.forEach((i,j)=>out.set(u8.subarray(off(i),off(i)+sz),j*sz));return out};
+  const dirb=cat(chain(dirst),ss,0,so),E=[],td=new TextDecoder('utf-16le');
+  for(let o=0;o+128<=dirb.length;o+=128){const v=new DataView(dirb.buffer,o,128),nl=v.getUint16(64,true);
+    E.push({name:td.decode(dirb.subarray(o,o+Math.max(nl-2,0))),type:dirb[o+66],l:v.getUint32(68,true),r:v.getUint32(72,true),c:v.getUint32(76,true),st:v.getUint32(116,true),sz:v.getUint32(120,true)})}
+  const ms=cat(chain(E[0].st),ss,0,so),mfat=[];for(const i of chain(mfst))for(let k=0;k<ss/4;k++)mfat.push(d.getUint32(so(i)+k*4,true));
+  const data=e=>{if(e.sz<mcut){const ids=[];let s=e.st,g=0;while(s<0xFFFFFFFA&&g++<1e6){ids.push(s);s=mfat[s]}const out=new Uint8Array(ids.length*mss);ids.forEach((i,j)=>out.set(ms.subarray(i*mss,(i+1)*mss),j*mss));return out.subarray(0,e.sz)}
+    return cat(chain(e.st),ss,0,so).subarray(0,e.sz)};
+  const P={},walk=(i,pre)=>{if(i===0xFFFFFFFF||!E[i])return;const e=E[i];walk(e.l,pre);walk(e.r,pre);if(e.type===2)P[pre+'/'+e.name]=e;else if(e.type===1)walk(e.c,pre+'/'+e.name);else if(e.type===5)walk(e.c,'')};walk(0,'');
+  const str=k=>P[k]?td.decode(data(P[k])):'';
+  const atts=[...new Set(Object.keys(P).filter(k=>k.startsWith('/__attach')).map(k=>k.split('/')[1]))].map(a=>({name:str('/'+a+'/__substg1.0_3707001F')||str('/'+a+'/__substg1.0_3704001F')||a,data:P['/'+a+'/__substg1.0_37010102']?data(P['/'+a+'/__substg1.0_37010102']):null})).filter(x=>x.data);
+  return {subject:str('/__substg1.0_0037001F'),from:str('/__substg1.0_0C1A001F'),body:str('/__substg1.0_1000001F'),atts};
+}
+/* salvataggio cifrato di un file nel repository (stessa chiave GitHub delle altre modifiche dal sito) */
+async function ghPutEnc(path,obj,message){
+  const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/'+path,hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'},content=btoa(JSON.stringify(await brEncrypt(obj,PASS)));
+  for(let n=0;n<3;n++){const g=await fetch(API+'?ref=main&t='+Date.now(),{headers:hd,cache:'no-store'});if(g.status===401||g.status===403)throw new Error('GitHub ha rifiutato il salvataggio (chiave scaduta o revocata).');
+    const sha=g.ok?(await g.json()).sha:null,body={message,content,branch:'main'};if(sha)body.sha=sha;
+    const q=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hd),body:JSON.stringify(body)});if(q.ok)return;if(q.status===409||q.status===422)continue;throw new Error('Salvataggio non riuscito ('+q.status+').')}
+  throw new Error('Qualcun altro sta salvando: riprova.');
+}
+const b64u8=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function u8b64(u){let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+async function downloadScen(ym,btn,msg){btn.disabled=true;msg.textContent='Scarico lo scenario…';
+  try{const r=await fetch('scenari/'+ym+'.json',{cache:'no-store'});if(!r.ok)throw 0;const o=await decJSON(await r.json());if(!o||!o.b64)throw 0;
+    const fn=o.name||('Scenario_'+ym+'.pdf'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b64u8(o.b64)],{type:'application/pdf'}));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}
+  catch(e){msg.textContent='Non sono riuscito a scaricare lo scenario.'}btn.disabled=false}
+function scenUpload(box,msg){
+  document.querySelectorAll('.sc-up').forEach(x=>x.remove());
+  const MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+  const pnl=document.createElement('div');pnl.className='panel ex-box sc-up';
+  pnl.innerHTML='<h3 style="margin:0 0 6px">Carica lo scenario del mese</h3><p class="ex-n" style="margin:0 0 10px">Trascina o scegli l’email dell’RSPP (.msg di Outlook) oppure direttamente il PDF dell’ordine di servizio. Il file viene salvato cifrato: lo vede solo chi entra nel sito.</p>';
+  const fi=document.createElement('input');fi.type='file';fi.accept='.msg,.pdf,application/pdf,application/vnd.ms-outlook';pnl.append(fi);
+  const form=document.createElement('div');form.className='ex-form';form.hidden=true;form.style.marginTop='10px';
+  const lab=(t,el)=>{const l=document.createElement('label');l.style.cssText='display:block;margin:0 0 8px';l.append(t,document.createElement('br'),el);return l};
+  const mo=document.createElement('input');mo.type='month';
+  const su=document.createElement('textarea');su.rows=2;su.style.width='100%';su.placeholder='es. Pensilina ATB – sversamento di benzina con incendio, baia 5';
+  const cc=document.createElement('select');for(const [v,t] of [['','da valutare'],['si','sì, si può fare in fascia C'],['no','no: le esercitazioni in C si fanno in fascia A']]){const o=document.createElement('option');o.value=v;o.textContent=t;cc.append(o)}
+  const rq=document.createElement('textarea');rq.rows=5;rq.style.width='100%';rq.placeholder='una richiesta per riga (facoltativo)';
+  const st=document.createElement('p');st.className='ex-n';
+  const sv=document.createElement('button');sv.type='button';sv.className='primary';sv.textContent='Salva scenario';
+  const an=document.createElement('button');an.type='button';an.textContent='Annulla';an.onclick=()=>pnl.remove();
+  const bb=document.createElement('div');bb.style.cssText='display:flex;gap:8px;flex-wrap:wrap';bb.append(sv,an);
+  form.append(lab('Mese',mo),lab('Sintesi dello scenario (compare nel programma e nel PDF del mese)',su),lab('Fascia C compatibile con lo scenario?',cc),lab('Cosa deve riportare il rapporto',rq),bb,st);pnl.append(form);
+  let file=null,meta={};
+  fi.onchange=async()=>{const f=fi.files[0];if(!f)return;st.textContent='Leggo il file…';
+    try{const ab=await f.arrayBuffer();let txt=f.name;
+      if(/\.pdf$/i.test(f.name)||new Uint8Array(ab.slice(0,4)).join()==='37,80,68,70'){file={name:f.name,data:new Uint8Array(ab)};meta={}}
+      else{const m=msgParse(ab),pdf=m.atts.find(a=>/\.pdf$/i.test(a.name));if(!pdf)throw new Error('Nell’email non c’è un PDF allegato.');file={name:pdf.name,data:pdf.data};
+        meta={subject:m.subject,from:m.from};txt=m.subject+' '+pdf.name+' '+m.body;
+        rq.value=m.body.split(/\r?\n/).map(l=>l.trim()).filter(l=>/^[-•–]\s*\S/.test(l)).map(l=>l.replace(/^[-•–]\s*/,'')).join('\n')}
+      const t=txt.toLowerCase(),now=new Date();let ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+      const re=new RegExp('('+MS.join('|')+')[\\s_-]*(20\\d\\d)'),k=t.match(re);if(k)ym=k[2]+'-'+String(MS.indexOf(k[1])+1).padStart(2,'0');
+      mo.value=ym;const old=REP.scen&&REP.scen.items&&REP.scen.items[ym];if(old){su.value=old.sum||'';cc.value=old.c===true?'si':old.c===false?'no':'';if(!rq.value)rq.value=(old.req||[]).join('\n')}
+      form.hidden=false;st.textContent='File: '+file.name+(meta.subject?' · dall’email «'+meta.subject+'»':'')+(old?' · sostituisce lo scenario già caricato per quel mese':'')}
+    catch(e){st.textContent=(e&&e.message)||'File non leggibile.';form.hidden=true}};
+  sv.onclick=async()=>{if(!file||!/^\d{4}-\d{2}$/.test(mo.value)){st.textContent='Scegli il file e il mese.';return}if(!su.value.trim()){st.textContent='Scrivi una sintesi dello scenario.';su.focus();return}
+    sv.disabled=true;st.textContent='Salvo…';const ym=mo.value;
+    try{await ghPutEnc('scenari/'+ym+'.json',{name:file.name,b64:u8b64(file.data)},'Scenario esercitazioni '+ym+' ('+WHO.n+')');
+      const root=JSON.parse(JSON.stringify(REP.scen||{items:{}}));if(!root.items)root.items={};const n=new Date(),p2=x=>String(x).padStart(2,'0');
+      root.items[ym]={sum:su.value.trim(),c:cc.value==='si'?true:cc.value==='no'?false:null,req:rq.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),subject:meta.subject||'',from:meta.from||'',fname:file.name,by:WHO.n,at:n.getFullYear()+'-'+p2(n.getMonth()+1)+'-'+p2(n.getDate())+'T'+p2(n.getHours())+':'+p2(n.getMinutes())};
+      await ghPutEnc('scenari.json',root,'Indice scenari: '+ym+' ('+WHO.n+')');REP.scen=root;pnl.remove();renderRep();
+      const m2=document.querySelector('#r-dl .rdl-msg');if(m2)m2.textContent='Scenario di '+MS[+ym.slice(5)-1]+' '+ym.slice(0,4)+' salvato: il sito si aggiorna in un paio di minuti.'}
+    catch(e){st.textContent=(e&&e.message)||'Salvataggio non riuscito.';sv.disabled=false}};
+  box.after(pnl);fi.focus();
+}
 const EX_EDITORS=['ONGARO MICHELE','FELISARI ROBERTO'];
 async function exSave(message){
   const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/esercitazioni.json',hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'};
@@ -1668,7 +1758,7 @@ function exListEl(E,preview){
   const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti (dal piano turni)</th>'+(canEd?'<th></th>':'')+'</tr></thead>';const tb=document.createElement('tbody');
   for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');const cr=exCrew(i);
     if(me&&cr&&cr.keys.includes(me))tr.classList.add('mine');
-    for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':'')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+    for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,exFasciaTxt(i,true),i.ce.split(' ')[0]+(i.ceNote?'°':'')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
     const td=document.createElement('td');
     if(i.problem)td.textContent='⚠ '+i.problem;
     else if(!cr)td.textContent='piano turni non ancora caricato';
@@ -1698,13 +1788,18 @@ function drawDownloads(){
   document.querySelectorAll('.ex-box[id^="ex-list"]').forEach(x=>x.remove());
   const P=(REP.exRoot&&REP.exRoot.programs)||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
   for(const Y of [y,y+1]){const E=P[Y];
-    if(Y===y+1){const EM=P[y],has=EM&&EM.items.some(i=>+i.date.slice(5,7)===m);
-      if(has)btn(r3,'Esercitazioni '+MESI[m-1],'Esercitazioni previste a '+MESI[m-1]+' '+y+', con i partecipanti dal piano turni: scarica il PDF',b=>downloadExMonth(EM,y,m,b,msg));
+    if(Y===y+1){const EM=P[y],ymc=y+'-'+String(m).padStart(2,'0'),has=(EM&&EM.items.some(i=>+i.date.slice(5,7)===m))||!!scenOf(ymc);
+      if(has)btn(r3,'Esercitazioni '+MESI[m-1],'Esercitazioni previste a '+MESI[m-1]+' '+y+', con i partecipanti dal piano turni: scarica il PDF',b=>downloadExMonth(EM||{year:y,title:'',rules:[],items:[]},y,m,b,msg));
       else btn(r3,'Esercitazioni '+MESI[m-1],EM?'Nessuna esercitazione prevista questo mese':'Programma esercitazioni '+y+' non disponibile',null).append(' · nessuna')}
     if(E){btn(r3,'Esercitazioni '+Y+' (Excel)',E.title,()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}});
       const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
     else if(canEd&&REP.exRoot&&REP.exRoot.schema&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&(Y>y||now.getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera esercitazioni '+Y;b.title='Genera il programma esercitazioni '+Y+' con lo schema e le regole concordate';b.onclick=()=>exGenPreview(Y,box,msg);r3.append(b)}
     else btn(r3,'Esercitazioni '+Y,'Programma esercitazioni '+Y+' non disponibile'+(DATA&&Y>(DATA.lastYear||DATA.year)?': manca il piano turni '+Y:''),null).append(' · non disponibile')}
+  /* riga 4: scenari del mese (ordine di servizio RSPP) */
+  const ymc=y+'-'+String(m).padStart(2,'0'),ymn=ny+'-'+String(nm).padStart(2,'0'),canSc=!!(window.WHO&&WHO.t&&SC_EDITORS.includes(WHO.n));
+  if(scenOf(ymc)||scenOf(ymn)||canSc){const r4=row();
+    for(const [ym,mm] of [[ymc,m],[ymn,nm]])if(scenOf(ym))btn(r4,'Scenario '+MESI[mm-1]+' (PDF)','Ordine di servizio dell’RSPP: '+scenOf(ym).sum,b=>downloadScen(ym,b,msg));
+    if(canSc){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Carica scenario del mese';b.title='Carica l’email (.msg) o il PDF dell’ordine di servizio dell’RSPP';b.onclick=()=>scenUpload(box,msg);r4.append(b)}}
   box.append(msg);
 }
 function renderRep(){
@@ -1901,7 +1996,7 @@ async function brEncrypt(obj,pass){const salt=crypto.getRandomValues(new Uint8Ar
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['encrypt']);
   const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(obj))));
-  const b=u=>btoa(String.fromCharCode(...u));return {salt:b(salt),iv:b(iv),it,ct:b(ct)}}
+  const b=u=>{let x='';for(let i=0;i<u.length;i+=32768)x+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(x)};return {salt:b(salt),iv:b(iv),it,ct:b(ct)}}
 async function brDecWith(enc,pass){const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const km=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
   const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(enc.salt),iterations:enc.it,hash:'SHA-256'},km,{name:'AES-GCM',length:256},false,['decrypt']);
