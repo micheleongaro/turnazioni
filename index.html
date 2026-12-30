@@ -1533,6 +1533,40 @@ function exCrew(i){
     else if(p.t[k]==='S'&&i.fascia!=='C'&&/^[BC][12]$/.test(c)){const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)sem.push(p.n)}}
   return {ok:tc===want,keys:tur.concat(sem),names:tur.concat(sem).map(full)};
 }
+/* PDF delle esercitazioni di un mese (A4 orizzontale), con i partecipanti presi dal piano turni del momento */
+function exMonthPdf(E,Y,M){
+  const doc=window.ReperPdf.Doc(window.ReperFonts||null);doc.W=841.89;doc.H=595.28;doc.page();
+  const GI=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+  const L=34,R=doc.W-34,mid=[.36,.41,.39],red=[.71,.21,.12],grey=[.93,.94,.93];let y=doc.H-40;
+  doc.text(L,y,'Esercitazioni di emergenza · '+MS[M-1]+' '+Y,{size:16,bold:true});
+  doc.text(R,y+2,'Deposito di Cremona · '+(E.title||''),{size:7.5,color:mid,align:'right'});y-=10;
+  doc.line(L,y,R,y,{lw:1});y-=16;
+  for(const r of (E.rules||[])){doc.text(L,y,r,{size:6.8,color:mid,max:R-L});y-=9}
+  y-=8;
+  const cols=[['Data',62],['Giorno',66],['Ora',36],['Squadra',48],['Fascia simulata',112],['CE',140],['Partecipanti (dal piano turni)',0]];let x=L;for(const c of cols){c[2]=x;x+=c[1]}cols[6][1]=R-cols[6][2];
+  const head=()=>{doc.rect(L,y-5,R-L,17,{fill:grey});for(const c of cols)doc.text(c[2]+4,y,c[0],{size:7.4,bold:true});y-=18};head();
+  const wrap=(t,w,sz)=>{const out=[];let cur='';for(const wd of t.split(', ')){const n=cur?cur+', '+wd:wd;if(cur&&doc.width(n,sz)>w){out.push(cur+',');cur=wd}else cur=n}if(cur)out.push(cur);return out};
+  const items=E.items.filter(i=>+i.date.slice(5,7)===M).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  for(const i of items){
+    const cr=exCrew(i),d=new Date(i.date+'T12:00'),pw=cols[6][1]-8;
+    let pl=cr?wrap(cr.names.join(', ')||'nessuno in turno a quell’ora',pw,7.6):['piano turni non ancora caricato'];
+    const notes=[];if(cr&&!cr.ok)notes.push(['Squadra '+i.team+' non in turno a quell’ora: da ripianificare',red]);if(i.changed)notes.push(['Data/ora modificata da '+i.changed.by,mid]);if(i.ceNote)notes.push(['CE di reperibilità',mid]);
+    const fl=i.fascia==='C'?['C se compatibile','con lo scenario mensile']:[i.fascia],h=Math.max(pl.length,fl.length,1)*10+notes.length*9+8;
+    if(y-h<40){doc.text(R,20,'segue',{size:6,color:mid,align:'right'});doc.page();y=doc.H-40;head()}
+    const v=[i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,'',i.ce];fl.forEach((t,j)=>doc.text(cols[4][2]+4,y-j*10,t,{size:j?7.4:8.4,color:j?mid:[0,0,0]}));
+    v.forEach((t,j)=>doc.text(cols[j][2]+4,y,t||'',{size:8.4,bold:j===0,max:cols[j][1]-8}));
+    let yy=y;pl.forEach(l=>{doc.text(cols[6][2]+4,yy,l,{size:7.6,color:cr?[0,0,0]:mid});yy-=10});
+    for(const [t,c] of notes){doc.text(cols[6][2]+4,yy+1,t,{size:6.4,color:c,max:pw});yy-=9}
+    y-=h;doc.line(L,y+11,R,y+11,{color:[.86,.88,.87],lw:.4});
+  }
+  if(!items.length){doc.text(L,y,'Nessuna esercitazione prevista in questo mese.',{size:9,color:mid})}
+  const n=new Date();doc.text(R,20,'Generato il '+n.toLocaleDateString('it-IT')+' alle '+n.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+' · i partecipanti seguono il piano turni pubblicato in quel momento',{size:6,color:mid,align:'right'});
+  return doc.bytes();
+}
+async function downloadExMonth(E,Y,M,btn,msg){btn.disabled=true;msg.textContent='Preparo il PDF delle esercitazioni…';
+  try{await ensureFonts();const fn='Esercitazioni_'+Y+'_'+String(M).padStart(2,'0')+'.pdf',a=document.createElement('a');a.href=URL.createObjectURL(new Blob([exMonthPdf(E,Y,M)],{type:'application/pdf'}));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}
+  catch(e){msg.textContent='Non sono riuscito a creare il PDF. Riprova.'}
+  btn.disabled=false}
 const EX_EDITORS=['ONGARO MICHELE','FELISARI ROBERTO'];
 async function exSave(message){
   const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/esercitazioni.json',hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'};
@@ -1664,6 +1698,9 @@ function drawDownloads(){
   document.querySelectorAll('.ex-box[id^="ex-list"]').forEach(x=>x.remove());
   const P=(REP.exRoot&&REP.exRoot.programs)||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
   for(const Y of [y,y+1]){const E=P[Y];
+    if(Y===y+1){const EM=P[y],has=EM&&EM.items.some(i=>+i.date.slice(5,7)===m);
+      if(has)btn(r3,'Esercitazioni '+MESI[m-1],'Esercitazioni previste a '+MESI[m-1]+' '+y+', con i partecipanti dal piano turni: scarica il PDF',b=>downloadExMonth(EM,y,m,b,msg));
+      else btn(r3,'Esercitazioni '+MESI[m-1],EM?'Nessuna esercitazione prevista questo mese':'Programma esercitazioni '+y+' non disponibile',null).append(' · nessuna')}
     if(E){btn(r3,'Esercitazioni '+Y+' (Excel)',E.title,()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}});
       const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
     else if(canEd&&REP.exRoot&&REP.exRoot.schema&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&(Y>y||now.getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera esercitazioni '+Y;b.title='Genera il programma esercitazioni '+Y+' con lo schema e le regole concordate';b.onclick=()=>exGenPreview(Y,box,msg);r3.append(b)}
