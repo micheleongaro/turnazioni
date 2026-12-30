@@ -1497,9 +1497,9 @@ function downloadYear(Y,btn,msg){try{const fn='Programma_reperibilita_'+Y+'.xlsx
   const a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(yearPlan(Y)));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel. Riprova.'}}
 function exPlanSheets(E){
   const GI=['dom','lun','mar','mer','gio','ven','sab'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
-  const rows=[[{v:E.title+' · Deposito di Cremona',s:3}],...(E.rules||[]).map(r=>[r]),[],['Data','Giorno','Ora','Squadra','Fascia simulata','CE','Turnisti in servizio','Semiturnisti in servizio','Svolta il','Scenario','Note'].map(v=>({v,s:1}))];
-  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia,i.ce+(i.ceNote?' ('+i.ceNote+')':''),i.turnisti.join(', '),i.fascia==='C'?'— (fascia C: solo turnisti)':i.semi.join(', '),'','',''].map(v=>({v,s:2})))}
-  return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,14,36,40,44,12,24,20],freeze:(E.rules||[]).length+3}];
+  const rows=[[{v:E.title+' · Deposito di Cremona',s:3}],...(E.rules||[]).map(r=>[r]),[],['Data','Giorno','Ora','Squadra','Fascia simulata','CE'].map(v=>({v,s:1}))];
+  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia==='C'?'C se compatibile con lo scenario mensile':i.fascia,i.ce+(i.ceNote?' ('+i.ceNote+')':'')].map(v=>({v,s:2})))}
+  return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,38,40],freeze:(E.rules||[]).length+3}];
 }
 function exListEl(E){
   const det=document.createElement('details');det.className='panel ex-box';const sum=document.createElement('summary');sum.textContent=E.title+' · '+E.items.length+' esercitazioni';det.append(sum);
