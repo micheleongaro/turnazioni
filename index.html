@@ -488,8 +488,9 @@ footer{margin-top:28px;font-size:12px;color:var(--muted)}
   <section id="v-reperibilita" hidden>
     <h1>Reperibilità</h1>
     <p class="sub" id="r-sub">Chi chiamare adesso e nelle prossime settimane.</p>
-    <div class="rdl" id="r-dl"></div>
     <div class="rnow" id="r-now"></div>
+    <div id="r-ex"></div>
+    <div class="rdl" id="r-dl"></div>
     <div class="filters" id="r-filt" aria-label="Mostra"></div>
     <div class="panel"><h2>Prossime settimane</h2><ul class="rlist" id="r-list"></ul></div>
     <div class="panel">
@@ -1786,13 +1787,13 @@ function drawDownloads(){
   /* riga 3: esercitazioni anno in corso e anno dopo */
   const r3=row();
   document.querySelectorAll('.ex-box[id^="ex-list"]').forEach(x=>x.remove());
-  const P=(REP.exRoot&&REP.exRoot.programs)||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
+  const P=(REP.exRoot&&REP.exRoot.programs)||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n)),exBox=document.getElementById('r-ex');exBox.innerHTML='';
   for(const Y of [y,y+1]){const E=P[Y];
     if(Y===y+1){const EM=P[y],ymc=y+'-'+String(m).padStart(2,'0'),has=(EM&&EM.items.some(i=>+i.date.slice(5,7)===m))||!!scenOf(ymc);
       if(has)btn(r3,'Esercitazioni '+MESI[m-1],'Esercitazioni previste a '+MESI[m-1]+' '+y+', con i partecipanti dal piano turni: scarica il PDF',b=>downloadExMonth(EM||{year:y,title:'',rules:[],items:[]},y,m,b,msg));
       else btn(r3,'Esercitazioni '+MESI[m-1],EM?'Nessuna esercitazione prevista questo mese':'Programma esercitazioni '+y+' non disponibile',null).append(' · nessuna')}
     if(E){btn(r3,'Esercitazioni '+Y+' (Excel)',E.title,()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}});
-      const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
+      const el=exListEl(E);el.id='ex-list-'+Y;exBox.append(el)}
     else if(canEd&&REP.exRoot&&REP.exRoot.schema&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&(Y>y||now.getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera esercitazioni '+Y;b.title='Genera il programma esercitazioni '+Y+' con lo schema e le regole concordate';b.onclick=()=>exGenPreview(Y,box,msg);r3.append(b)}
     else btn(r3,'Esercitazioni '+Y,'Programma esercitazioni '+Y+' non disponibile'+(DATA&&Y>(DATA.lastYear||DATA.year)?': manca il piano turni '+Y:''),null).append(' · non disponibile')}
   /* riga 4: scenari del mese (ordine di servizio RSPP) */
