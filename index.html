@@ -369,7 +369,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.track .bar{transition:opacity .15s}}
-.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0} .ex-warn{display:block;color:var(--warn);font-weight:700} .ex-ed{min-height:32px;padding:4px 10px;font-size:13px} .ex-edit td{background:var(--sunk,#f2f4f3)} .ex-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:6px 0} .ex-form label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px} .ex-form input{min-height:38px;font-size:16px} .ex-chk{margin:6px 0 0;font-size:14px} .ex-chk.ok{color:var(--ok,#1b6b3a);font-weight:600} .ex-chk.bad{color:var(--warn);font-weight:600}
+.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0} .ex-warn{display:block;color:var(--warn);font-weight:700} .ex-gen{border:2px dashed var(--line)} .ex-prev{border:2px solid var(--ink);margin:14px 0} .ex-ed{min-height:32px;padding:4px 10px;font-size:13px} .ex-edit td{background:var(--sunk,#f2f4f3)} .ex-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:6px 0} .ex-form label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px} .ex-form input{min-height:38px;font-size:16px} .ex-chk{margin:6px 0 0;font-size:14px} .ex-chk.ok{color:var(--ok,#1b6b3a);font-weight:600} .ex-chk.bad{color:var(--warn);font-weight:600}
 </style>
 
 <div id="lock" class="lock">
@@ -1310,7 +1310,7 @@ async function loadRep(){
   if(REP){const inRep=(REP.groups.OLE&&REP.groups.OLE.segs)?REP.groups.OLE:null;REP.groups.OLE=inRep||{segs:[]};try{const r=await fetch('oleodotti.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.segs&&(!inRep||String(o.generated||'')>String(inRep.generated||'')))REP.groups.OLE={segs:o.segs,generated:o.generated}}}catch(e){}}
   /* accordi: file a parte, aggiornato da Claude */
   if(REP){try{const r=await fetch('accordi.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.accordi=o.items;if(location.hash==='#calendario')renderCal()}}}catch(e){}
-    try{const r=await fetch('esercitazioni.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.esercitazioni=o;if(location.hash==='#reperibilita')renderRep()}}}catch(e){}}
+    try{const r=await fetch('esercitazioni.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o){REP.exRoot=o.programs?o:{schema:o.schema||null,programs:{[o.year]:o}};if(location.hash==='#reperibilita')renderRep()}}}catch(e){}}
   if(location.hash==='#reperibilita')renderRep();
   if(location.hash==='#sostituti')renderSost();
 }
@@ -1519,6 +1519,62 @@ function exCrew(i){
   return {ok:tc===want,keys:tur.concat(sem),names:tur.concat(sem).map(full)};
 }
 const EX_EDITORS=['ONGARO MICHELE','FELISARI ROBERTO'];
+async function exSave(message){
+  const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/esercitazioni.json',hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'};
+  for(let n=0;n<3;n++){const g=await fetch(API+'?ref=main&t='+Date.now(),{headers:hd,cache:'no-store'});if(g.status===401||g.status===403)throw new Error('GitHub ha rifiutato il salvataggio (chiave scaduta o revocata).');
+    const sha=g.ok?(await g.json()).sha:null,body={message,content:btoa(JSON.stringify(await brEncrypt(REP.exRoot,PASS))),branch:'main'};if(sha)body.sha=sha;
+    const q=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hd),body:JSON.stringify(body)});if(q.ok)return;if(q.status===409||q.status===422)continue;throw new Error('Salvataggio non riuscito ('+q.status+').')}
+  throw new Error('Qualcun altro sta salvando: riprova.');
+}
+/* generazione automatica del programma di un anno, con lo schema (mese x squadra -> fascia, CE) e le regole concordate */
+function exGenerate(Y){
+  const sch=REP.exRoot&&REP.exRoot.schema;if(!sch||!sch.months)throw new Error('Manca lo schema delle esercitazioni.');
+  if(!DATA||Y<DATA.year||Y>(DATA.lastYear||DATA.year))throw new Error('Il piano turni '+Y+' non è ancora caricato sul sito.');
+  const SO=window.Sostituto,off=Math.round((Date.UTC(Y,0,1)-Date.UTC(DATA.year,0,1))/864e5),z=n=>String(n).padStart(2,'0');
+  const CE=(REP.groups&&REP.groups.CE&&REP.groups.CE.segs)||[],ceAt=t=>{const x=CE.find(s=>s.from<=t&&s.to>t);return x?x.p:null};
+  const C=new Map(),codes=p=>{let v=C.get(p);if(!v){v=p.c.split('|');C.set(p,v)}return v};
+  const skip=new Set([Y+'-12-24',Y+'-12-31']);
+  const items=[];
+  for(let m=1;m<=12;m++){
+    const row=sch.months[m]||sch.months[String(m)];if(!row)continue;
+    const cand={};
+    for(const team of Object.keys(row)){const [fas,ce]=row[team];cand[team]=[];
+      for(let d=1;d<=31;d++){const dt=new Date(Date.UTC(Y,m-1,d));if(dt.getUTCMonth()!==m-1)break;const wd=dt.getUTCDay();if(wd!==3&&wd!==5)continue;
+        const iso=Y+'-'+z(m)+'-'+z(d);if(skip.has(iso)||(DATA.holidays&&DATA.holidays[iso]))continue;
+        const h=wd===3?15:10,want=wd===3?'2':'1',k=off+d-1+Math.round((Date.UTC(Y,m-1,1)-Date.UTC(Y,0,1))/864e5);
+        if((DATA.teams[team]||'').split('|')[k]!==want)continue;
+        let pen=0;
+        if(fas!=='C'){const got=new Set();for(const p of DATA.people){if(p.t[k]!=='S')continue;const c=(codes(p)[k]||'').toUpperCase();if(!/^[BC][12]$/.test(c))continue;const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)got.add(c[0])}
+          if(!got.size)continue;if(got.size<2)pen+=2}
+        const tm=z(h)+':00',oc=ceAt(iso+'T'+tm)||ceAt(iso+'T07:00');if(oc!==ce)pen+=1;
+        cand[team].push({date:iso,time:tm,team,fascia:fas,ce,ceNote:oc===ce?'':'non reperibile quella settimana',score:pen,wk:Math.floor((Date.UTC(Y,m-1,d)-Date.UTC(Y,0,4))/(7*864e5))})}
+      cand[team].sort((a,b)=>a.score-b.score||a.date.localeCompare(b.date));cand[team]=cand[team].slice(0,8);
+      if(!cand[team].length)cand[team]=[{date:Y+'-'+z(m)+'-01',time:'15:00',team,fascia:fas,ce,ceNote:'',score:99,wk:-1,none:true}]}
+    const T=Object.keys(cand);let best=null;
+    const rec=(i,acc,sc)=>{if(best&&sc>=best[0])return;if(i===T.length){best=[sc,acc.slice()];return}
+      for(const x of cand[T[i]]){if(!x.none&&acc.some(y=>y.date===x.date))continue;const w=acc.filter(y=>y.wk===x.wk).length*0.3;acc.push(x);rec(i+1,acc,sc+x.score+w);acc.pop()}};
+    rec(0,[],0);
+    for(const x of best[1]){const it={date:x.date,time:x.time,team:x.team,fascia:x.fascia,ce:x.ce,ceNote:x.ceNote};if(x.none)it.problem='nessun mercoledì/venerdì utile con la squadra in turno: scegliere la data a mano';items.push(it)}
+  }
+  items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const nw=new Date();
+  return {year:Y,title:'PROGRAMMA ESERCITAZIONI '+Y,generated:nw.getFullYear()+'-'+z(nw.getMonth()+1)+'-'+z(nw.getDate())+'T'+z(nw.getHours())+':'+z(nw.getMinutes()),by:WHO&&WHO.n,rules:sch.rules||[],items};
+}
+function exGenPreview(Y,box,msg){
+  let E;try{E=exGenerate(Y)}catch(e){msg.textContent=e.message;return}
+  const old=document.getElementById('ex-prev');if(old)old.remove();
+  const wrap=document.createElement('div');wrap.className='panel ex-prev';wrap.id='ex-prev';
+  const h=document.createElement('h2');h.textContent='Anteprima: '+E.title;const p=document.createElement('p');p.className='ex-chk';
+  const bad=E.items.filter(i=>i.problem).length;p.textContent=E.items.length+' esercitazioni generate con lo schema e le regole concordate'+(bad?' · '+bad+' senza data utile: correggile dopo la pubblicazione con “Modifica”':'')+'. Controlla e pubblica.';
+  const pub=document.createElement('button');pub.type='button';pub.className='primary';pub.textContent='Pubblica il programma '+Y;
+  const no=document.createElement('button');no.type='button';no.textContent='Annulla';no.onclick=()=>wrap.remove();
+  const m2=document.createElement('p');m2.className='ex-chk';
+  pub.onclick=async()=>{pub.disabled=no.disabled=true;m2.textContent='Pubblico…';REP.exRoot.programs[Y]=E;
+    try{await exSave('Programma esercitazioni '+Y+' generato ('+WHO.n+')');wrap.remove();renderRep()}catch(e){delete REP.exRoot.programs[Y];m2.textContent=e.message;pub.disabled=no.disabled=false}};
+  const row=document.createElement('div');row.className='ex-form';row.append(pub,no);
+  const list=exListEl(E,true);list.open=true;wrap.append(h,p,row,m2,list);box.after(wrap);
+}
+
 function exEdit(E,i,tr,det){
   const old=det.querySelector('tr.ex-edit');if(old)old.remove();
   const row=document.createElement('tr');row.className='ex-edit';const td=document.createElement('td');td.colSpan=7;row.append(td);
@@ -1546,12 +1602,8 @@ function exEdit(E,i,tr,det){
     const before={date:i.date,time:i.time,team:i.team};
     i.date=di.value;i.time=ti.value;if(team)i.team=team;const nw=new Date(),z=n=>String(n).padStart(2,'0');i.changed={by:WHO.n,at:nw.getFullYear()+'-'+z(nw.getMonth()+1)+'-'+z(nw.getDate())+'T'+z(nw.getHours())+':'+z(nw.getMinutes()),from:before};
     E.items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
-    try{const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/esercitazioni.json',hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'};let done=false;
-      for(let n=0;n<3&&!done;n++){const g=await fetch(API+'?ref=main&t='+Date.now(),{headers:hd,cache:'no-store'});if(g.status===401||g.status===403)throw new Error('GitHub ha rifiutato il salvataggio (chiave scaduta o revocata).');
-        const sha=g.ok?(await g.json()).sha:null,body={message:'Esercitazione squadra '+i.team+' spostata al '+i.date+' '+i.time+' ('+WHO.n+')',content:btoa(JSON.stringify(await brEncrypt(E,PASS))),branch:'main'};if(sha)body.sha=sha;
-        const q=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hd),body:JSON.stringify(body)});if(q.ok){done=true;break}if(q.status===409||q.status===422)continue;throw new Error('Salvataggio non riuscito ('+q.status+').')}
-      if(!done)throw new Error('Qualcun altro sta salvando: riprova.');
-      const el=exListEl(E);el.id='ex-list';el.open=true;det.replaceWith(el);
+    try{await exSave('Esercitazione squadra '+i.team+' spostata al '+i.date+' '+i.time+' ('+WHO.n+')');
+      const el=exListEl(E);el.id=det.id;el.open=true;det.replaceWith(el);
       const ok=document.createElement('p');ok.className='ex-chk ok';ok.textContent='Salvato. I colleghi vedono la nuova data entro 1–2 minuti.';el.querySelector('summary').after(ok);setTimeout(()=>ok.remove(),8000)}
     catch(e){Object.assign(i,before);delete i.changed;E.items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));msg.textContent=(e&&e.message)||'Salvataggio non riuscito.';save.disabled=alt.disabled=no.disabled=false}};
   save.onclick=()=>doSave(null);alt.onclick=()=>doSave(other);
@@ -1560,16 +1612,17 @@ function exEdit(E,i,tr,det){
   const h=document.createElement('p');h.className='ex-chk';h.textContent='Esercitazione della squadra '+i.team+' (fascia '+i.fascia+', CE '+i.ce.split(' ')[0]+'): cambia data e ora, il sistema verifica la squadra in turno e aggiorna i partecipanti.';
   td.append(h,f,chk,msg);tr.after(row);check();di.focus();
 }
-function exListEl(E){
+function exListEl(E,preview){
   const det=document.createElement('details');det.className='panel ex-box';const sum=document.createElement('summary');sum.textContent=E.title+' · '+E.items.length+' esercitazioni';det.append(sum);
   const today=new Date().toISOString().slice(0,10),me=window.WHO&&WHO.n;const GI=['dom','lun','mar','mer','gio','ven','sab'];
-  const canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));
+  const canEd=!preview&&!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));
   const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti (dal piano turni)</th>'+(canEd?'<th></th>':'')+'</tr></thead>';const tb=document.createElement('tbody');
   for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');const cr=exCrew(i);
     if(me&&cr&&cr.keys.includes(me))tr.classList.add('mine');
     for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':'')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
     const td=document.createElement('td');
-    if(!cr)td.textContent='piano turni non ancora caricato';
+    if(i.problem)td.textContent='⚠ '+i.problem;
+    else if(!cr)td.textContent='piano turni non ancora caricato';
     else{td.textContent=cr.names.join(', ')||'—';if(!cr.ok){const w=document.createElement('span');w.className='ex-warn';w.textContent='Squadra '+i.team+' non in turno a quell’ora: da ripianificare';td.prepend(w)}}
     tr.append(td);
     if(canEd){const te=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='ex-ed';b.textContent='Modifica';b.onclick=()=>exEdit(E,i,tr,det);te.append(b);tr.append(te)}
@@ -1586,8 +1639,12 @@ function drawDownloads(){
   if(REP.personale&&REP.personale.people&&REP.personale.people.length){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Organigramma');b.title='Organigramma del deposito: scarica il PDF';b.onclick=()=>downloadOrg(b,msg);box.append(b)}
   const ceS=(REP.groups&&REP.groups.CE&&REP.groups.CE.segs)||[],c0=ceS.length?ceS[0].from:'9',c1=ceS.length?ceS[ceS.length-1].to:'0';
   for(const Y of [y,y+1].filter(Y=>c0<=Y+'-01-31'&&c1>=Y+'-06-30')){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Reperibili '+Y+' (Excel)');b.title='Programma dei reperibili '+Y+', settimana per settimana';b.onclick=()=>downloadYear(Y,b,msg);box.append(b)}
-  if(REP.esercitazioni){const E=REP.esercitazioni,b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Esercitazioni '+E.year+' (Excel)');b.title=E.title;b.onclick=()=>{try{const fn='Programma_esercitazioni_'+E.year+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}};box.append(b);
-    const old=document.getElementById('ex-list');if(old)old.remove();const el=exListEl(E);el.id='ex-list';box.after(el)}
+  document.querySelectorAll('.ex-box[id^="ex-list"]').forEach(x=>x.remove());
+  if(REP.exRoot){const P=REP.exRoot.programs||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
+    for(const Y of [y,y+1]){const E=P[Y];
+      if(E){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Esercitazioni '+Y+' (Excel)');b.title=E.title;b.onclick=()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}};box.append(b);
+        const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
+      else if(canEd&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&REP.exRoot.schema&&(Y>new Date().getFullYear()||new Date().getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera programma esercitazioni '+Y;b.onclick=()=>exGenPreview(Y,box,msg);box.append(b)}}}
   box.append(msg);
 }
 function renderRep(){
