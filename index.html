@@ -366,6 +366,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 .rdl button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:8px;font-weight:500}
 .rdl button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .rdl{display:block} .rdl-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px;max-width:820px} .rdl-row button{width:100%;justify-content:center} .rdl-row button:disabled{opacity:.5;cursor:default} .rdl-row .ex-gen{border:2px dashed var(--line);border-radius:8px;min-height:40px;font-weight:500} .rdl-msg{display:block;margin-top:2px} @media (max-width:560px){.rdl-row{gap:6px}.rdl-row button{font-size:12.5px;padding:6px 4px;line-height:1.2}.rdl-row button svg{display:none}}
+.rweeks>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}.rweeks>summary::-webkit-details-marker{display:none}.rweeks>summary::before{content:'▸';font-size:13px;color:var(--muted,#5d6a66);transition:transform .15s}.rweeks[open]>summary::before{transform:rotate(90deg)}.rweeks>summary h2{margin:0}.rweeks[open]>summary{margin-bottom:10px}
 .rdl button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
@@ -491,8 +492,7 @@ footer{margin-top:28px;font-size:12px;color:var(--muted)}
     <div class="rnow" id="r-now"></div>
     <div id="r-ex"></div>
     <div class="rdl" id="r-dl"></div>
-    <div class="filters" id="r-filt" aria-label="Mostra"></div>
-    <div class="panel"><h2>Prossime settimane</h2><ul class="rlist" id="r-list"></ul></div>
+    <details class="panel rweeks" id="r-weeks" open><summary><h2>Prossime settimane</h2></summary><div class="filters" id="r-filt" aria-label="Mostra"></div><ul class="rlist" id="r-list"></ul></details><script>try{const d=document.getElementById('r-weeks');if(localStorage.getItem('rweeks')==='0')d.open=false;d.addEventListener('toggle',()=>{try{localStorage.setItem('rweeks',d.open?'1':'0')}catch(e){}})}catch(e){}</script>
     <div class="panel">
       <h2>Rubrica</h2>
       <input type="search" id="r-q" placeholder="Cerca un nome o un servizio" aria-label="Cerca in rubrica">
