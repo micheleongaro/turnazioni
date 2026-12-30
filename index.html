@@ -365,6 +365,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 @media (max-width:640px){.rdl{grid-template-columns:1fr 1fr}.rdl button{justify-content:center;font-size:14px;padding:6px 8px}}
 .rdl button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:6px 14px;border-radius:8px;font-weight:500}
 .rdl button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.rdl{display:block} .rdl-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px;max-width:820px} .rdl-row button{width:100%;justify-content:center} .rdl-row button:disabled{opacity:.5;cursor:default} .rdl-row .ex-gen{border:2px dashed var(--line);border-radius:8px;min-height:40px;font-weight:500} .rdl-msg{display:block;margin-top:2px} @media (max-width:560px){.rdl-row{gap:6px}.rdl-row button{font-size:12.5px;padding:6px 4px;line-height:1.2}.rdl-row button svg{display:none}}
 .rdl button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
@@ -1634,17 +1635,25 @@ function drawDownloads(){
   const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,ny=m===12?y+1:y,nm=m===12?1:m+1;
   const ico='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
   const msg=document.createElement('span');msg.className='rdl-msg';
-  for(const [yy,mm,lab,cls] of [[y,m,'Programma '+MESI[m-1],'primary'],[ny,nm,'Programma '+MESI[nm-1],'']]){
-    const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML=ico;b.append(lab);b.title=(cls?'Mese in corso':'Mese successivo')+': scarica il PDF';b.onclick=()=>downloadMonth(yy,mm,b,msg);box.append(b)}
-  if(REP.personale&&REP.personale.people&&REP.personale.people.length){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Organigramma');b.title='Organigramma del deposito: scarica il PDF';b.onclick=()=>downloadOrg(b,msg);box.append(b)}
-  const ceS=(REP.groups&&REP.groups.CE&&REP.groups.CE.segs)||[],c0=ceS.length?ceS[0].from:'9',c1=ceS.length?ceS[ceS.length-1].to:'0';
-  for(const Y of [y,y+1].filter(Y=>c0<=Y+'-01-31'&&c1>=Y+'-06-30')){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Reperibili '+Y+' (Excel)');b.title='Programma dei reperibili '+Y+', settimana per settimana';b.onclick=()=>downloadYear(Y,b,msg);box.append(b)}
+  const row=()=>{const r=document.createElement('div');r.className='rdl-row';box.append(r);return r};
+  const btn=(r,lab,title,fn,cls)=>{const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML=ico;b.append(lab);b.title=title;if(fn)b.onclick=()=>fn(b);else b.disabled=true;r.append(b);return b};
+  /* riga 1: programma del mese, del mese dopo, organigramma */
+  const r1=row();
+  btn(r1,'Programma '+MESI[m-1],'Mese in corso: scarica il PDF',b=>downloadMonth(y,m,b,msg),'primary');
+  btn(r1,'Programma '+MESI[nm-1],'Mese successivo: scarica il PDF',b=>downloadMonth(ny,nm,b,msg));
+  if(REP.personale&&REP.personale.people&&REP.personale.people.length)btn(r1,'Organigramma','Organigramma del deposito: scarica il PDF',b=>downloadOrg(b,msg));
+  /* riga 2: reperibili anno in corso e anno dopo */
+  const r2=row();
+  for(const Y of [y,y+1])btn(r2,'Reperibili '+Y+' (Excel)','Programma dei reperibili '+Y+', settimana per settimana (dove il programma non è ancora calcolato compare «da definire»)',b=>downloadYear(Y,b,msg));
+  /* riga 3: esercitazioni anno in corso e anno dopo */
+  const r3=row();
   document.querySelectorAll('.ex-box[id^="ex-list"]').forEach(x=>x.remove());
-  if(REP.exRoot){const P=REP.exRoot.programs||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
-    for(const Y of [y,y+1]){const E=P[Y];
-      if(E){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Esercitazioni '+Y+' (Excel)');b.title=E.title;b.onclick=()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}};box.append(b);
-        const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
-      else if(canEd&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&REP.exRoot.schema&&(Y>new Date().getFullYear()||new Date().getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera programma esercitazioni '+Y;b.onclick=()=>exGenPreview(Y,box,msg);box.append(b)}}}
+  const P=(REP.exRoot&&REP.exRoot.programs)||{},canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));let after=box;
+  for(const Y of [y,y+1]){const E=P[Y];
+    if(E){btn(r3,'Esercitazioni '+Y+' (Excel)',E.title,()=>{try{const fn='Programma_esercitazioni_'+Y+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}});
+      const el=exListEl(E);el.id='ex-list-'+Y;after.after(el);after=el}
+    else if(canEd&&REP.exRoot&&REP.exRoot.schema&&DATA&&Y>=DATA.year&&Y<=(DATA.lastYear||DATA.year)&&(Y>y||now.getMonth()<10)){const b=document.createElement('button');b.type='button';b.className='ex-gen';b.textContent='Genera esercitazioni '+Y;b.title='Genera il programma esercitazioni '+Y+' con lo schema e le regole concordate';b.onclick=()=>exGenPreview(Y,box,msg);r3.append(b)}
+    else btn(r3,'Esercitazioni '+Y,'Programma esercitazioni '+Y+' non disponibile'+(DATA&&Y>(DATA.lastYear||DATA.year)?': manca il piano turni '+Y:''),null).append(' · non disponibile')}
   box.append(msg);
 }
 function renderRep(){
