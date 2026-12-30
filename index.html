@@ -1352,6 +1352,8 @@ function orgPdf(P, Doc, fonts, stamp) {
   const td = (P && P.today) || (d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))(new Date());
   const ppl = ((P && P.people) || []).filter(p => !p.fino || p.fino >= td), full = p => (p.cog + ' ' + (p.nome || '')).trim();
   const by = rep => ppl.filter(p => p.rep === rep);
+  /* dipendenza funzionale: p.opdi = chiave di chi dà le istruzioni operative (in un altro reparto) */
+  const opOf = p => (p.opdi && ppl.find(q => q.key === p.opdi && q.rep !== p.rep)) || null, src = {}, dst = {};
   const L = 40, R = doc.W - 40, T = doc.H - 36;
   /* intestazione */
   doc.text(L, T - 12, 'Organigramma · Deposito di Cremona', { size: 20, bold: true });
@@ -1411,11 +1413,11 @@ function orgPdf(P, Doc, fonts, stamp) {
   const midY = (ob.b + colTop) / 2;
   doc.line(ocx, ob.b, ocx, midY, { color: C.ink, lw: 1, dash: [4, 3] }); doc.line(xs[0].cx, midY, xs[3].cx, midY, { color: C.ink, lw: 1, dash: [4, 3] });
   const RH = 15.5, FS = 9;
-  const layout = d => { const P2 = by(d), groups = []; for (const p of P2.filter(q => !q.lead)) { const g = p.gruppo || ''; let G = groups.find(z => z[0] === g); if (!G) groups.push(G = [g, []]); G[1].push(p); } return { P2, groups }; };
-  const need = deps.map((d, i) => { const { P2, groups } = layout(d), cols = xs[i].w > 300 ? 2 : 1; return 32 + P2.filter(q => q.lead).length * 30 + groups.reduce((a, [g, L2]) => a + 6 + (g ? 14 : 0) + Math.ceil(L2.length / cols) * RH + 2, 0) + 10; });
+  const layout = d => { const P2 = by(d), groups = []; for (const p of P2.filter(q => !q.lead)) { const g = p.gruppo || ''; let G = groups.find(z => z[0] === g); if (!G) groups.push(G = [g, []]); G[1].push(p); } const ghosts = ppl.filter(q => { const o = opOf(q); return o && o.rep === d; }); return { P2, groups, ghosts }; };
+  const need = deps.map((d, i) => { const { P2, groups, ghosts } = layout(d), cols = xs[i].w > 300 ? 2 : 1; return 32 + P2.filter(q => q.lead).length * 30 + groups.reduce((a, [g, L2]) => a + 6 + (g ? 14 : 0) + Math.ceil(L2.length / cols) * RH + 2, 0) + (ghosts.length ? 20 + ghosts.length * RH + 2 : 0) + 10; });
   const colB = Math.max(colBot, colTop - Math.max(...need) - 10);
   deps.forEach((d, i) => {
-    const { x, w, cx } = xs[i], col = C[d], { P2, groups } = layout(d);
+    const { x, w, cx } = xs[i], col = C[d], { P2, groups, ghosts } = layout(d);
     doc.line(cx, midY, cx, colTop, { color: C.ink, lw: 1, dash: [4, 3] });
     doc.rect(x, colB, w, colTop - colB, { fill: [1, 1, 1], stroke: C.line, lw: .6 }); doc.rect(x, colTop - 2.6, w, 2.6, { fill: col });
     let y = colTop - 19;
@@ -1426,15 +1428,27 @@ function orgPdf(P, Doc, fonts, stamp) {
       y -= 6; if (g) { doc.text(x + 10, y, g + ' · ' + L2.length, { size: 7, bold: true, color: C.mid }); y -= 14; }
       const sorted = L2.slice().sort((a, b) => full(a).localeCompare(full(b), 'it')), rows = Math.ceil(sorted.length / cols), cw = (w - 20) / cols;
       sorted.forEach((p, j) => { const c = Math.floor(j / rows), r = j % rows, xx = x + 10 + c * cw, yy = y - r * RH;
-        const nw = p.nota ? doc.width(p.nota, 5.6) + 4 : 0; doc.text(xx, yy, full(p), { size: FS, max: cw - 8 - nw });
-        if (p.nota) doc.text(xx + cw - 9, yy, p.nota, { size: 5.6, color: C.warn, align: 'right' });
+        const o = opOf(p), nt = [p.nota, o ? 'operativo: ' + o.rep : ''].filter(Boolean).join(' · '); if (o) src[p.key] = { x: xx + cw - 8, y: yy + 2.5, l: x, r: x + w, col: C[o.rep] || C.ink };
+        const nw = nt ? doc.width(nt, 5.6) + 4 : 0; doc.text(xx, yy, full(p), { size: FS, max: cw - 8 - nw });
+        if (nt) doc.text(xx + cw - 9, yy, nt, { size: 5.6, color: o ? (C[o.rep] || C.warn) : C.warn, align: 'right' });
         doc.line(xx, yy - 4.5, xx + cw - 8, yy - 4.5, { color: [.91, .93, .92], lw: .4 }); });
       y -= rows * RH + 2;
     }
+    if (ghosts.length) {                                 /* chi lavora per questo reparto ma dipende da un altro */
+      y -= 6; doc.text(x + 10, y, 'Operativi da altri reparti · ' + ghosts.length, { size: 7, bold: true, color: C.mid }); y -= 14;
+      ghosts.forEach((p, j) => { const yy = y - j * RH, xx = x + 10, t = 'dip. ' + p.rep;
+        doc.text(xx, yy, full(p), { size: FS, color: C.mid, max: w - 28 - doc.width(t, 5.6) }); doc.text(x + w - 10, yy, t, { size: 5.6, color: C.mid, align: 'right' });
+        doc.line(xx, yy - 4.5, x + w - 10, yy - 4.5, { color: [.91, .93, .92], lw: .4 }); dst[p.key] = { x: xx - 2, y: yy + 2.5, l: x, r: x + w }; });
+      y -= ghosts.length * RH + 2;
+    }
   });
+  /* linee tratteggiate fini: dipendenza funzionale (operativa) */
+  for (const k of Object.keys(src)) { const a = src[k], b = dst[k]; if (!b) continue; const o = { color: a.col, lw: 1.1, dash: [1.6, 1.8] };
+    if (b.l >= a.r) { const gx = b.l - gap / 2; doc.line(a.x, a.y, gx, a.y, o); doc.line(gx, a.y, gx, b.y, o); doc.line(gx, b.y, b.x, b.y, o); }
+    else { const gx = a.l - gap / 2; doc.line(a.l + 8, a.y, gx, a.y, o); doc.line(gx, a.y, gx, b.y, o); doc.line(gx, b.y, b.r - 8, b.y, o); } }
   /* legenda */
   let lx = L; const ly = 34;
-  for (const [t, c, dash] of [['linea societaria', C.soc], ['linea operativa', C.op], ['linea sicurezza', C.sic], ['riporto dei reparti', C.ink, [4, 3]]]) { doc.line(lx, ly + 2.5, lx + 24, ly + 2.5, { color: c, lw: 1.4, dash }); doc.text(lx + 30, ly, t, { size: 7, color: C.mid }); lx += 40 + doc.width(t, 7) + 16; }
+  for (const [t, c, dash] of [['linea societaria', C.soc], ['linea operativa', C.op], ['linea sicurezza', C.sic], ['riporto dei reparti', C.ink, [4, 3]], ...(Object.keys(src).length ? [['dipendenza funzionale (operativa)', C.Pipeline, [1.6, 1.8]]] : [])]) { doc.line(lx, ly + 2.5, lx + 24, ly + 2.5, { color: c, lw: 1.4, dash }); doc.text(lx + 30, ly, t, { size: 7, color: C.mid }); lx += 40 + doc.width(t, 7) + 16; }
   return doc.bytes();
 }
 
