@@ -369,7 +369,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.track .bar{transition:opacity .15s}}
-.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0} .ex-warn{display:block;color:var(--warn);font-weight:700}
+.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0} .ex-warn{display:block;color:var(--warn);font-weight:700} .ex-ed{min-height:32px;padding:4px 10px;font-size:13px} .ex-edit td{background:var(--sunk,#f2f4f3)} .ex-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:6px 0} .ex-form label{display:flex;flex-direction:column;font-size:12px;color:var(--muted);gap:4px} .ex-form input{min-height:38px;font-size:16px} .ex-chk{margin:6px 0 0;font-size:14px} .ex-chk.ok{color:var(--ok,#1b6b3a);font-weight:600} .ex-chk.bad{color:var(--warn);font-weight:600}
 </style>
 
 <div id="lock" class="lock">
@@ -1502,11 +1502,13 @@ function exPlanSheets(E){
   return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,38,40],freeze:(E.rules||[]).length+3}];
 }
 /* partecipanti calcolati al momento dal piano turni caricato (si aggiornano da soli a ogni nuovo piano) */
+function exTeamAt(date,time){if(!DATA||!DATA.teams)return null;const k=Math.round((Date.UTC(+date.slice(0,4),+date.slice(5,7)-1,+date.slice(8,10))-Date.UTC(DATA.year,0,1))/864e5);if(k<0||k>=(DATA.days||0))return null;
+  const h=+time.slice(0,2)+(+time.slice(3,5))/60,want=h>=6&&h<13?'1':h>=13&&h<21?'2':'3';return Object.keys(DATA.teams).find(t=>(DATA.teams[t].split('|')[k]||'')===want)||null}
 function exCrew(i){
   const SO=window.Sostituto;if(!DATA||!DATA.teams||!SO)return null;
   const k=Math.round((Date.UTC(+i.date.slice(0,4),+i.date.slice(5,7)-1,+i.date.slice(8,10))-Date.UTC(DATA.year,0,1))/864e5);
   if(k<0||k>=(DATA.days||0))return null;
-  const h=+i.time.slice(0,2)+(+i.time.slice(3,5))/60,wd=new Date(i.date+'T12:00').getDay(),want=h<13?'1':'2';
+  const h=+i.time.slice(0,2)+(+i.time.slice(3,5))/60,wd=new Date(i.date+'T12:00').getDay(),want=h>=6&&h<13?'1':h>=13&&h<21?'2':'3';
   const tc=(DATA.teams[i.team]||'').split('|')[k]||'';
   if(!exCrew.c)exCrew.c=new Map();const C=p=>{let v=exCrew.c.get(p);if(!v){v=p.c.split('|');exCrew.c.set(p,v)}return v};
   const full=n=>{const q=REP&&REP.personale&&REP.personale.people.find(x=>x.key===n);return q?(q.cog+' '+(q.nome||'')).trim():n};
@@ -1516,17 +1518,62 @@ function exCrew(i){
     else if(p.t[k]==='S'&&i.fascia!=='C'&&/^[BC][12]$/.test(c)){const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)sem.push(p.n)}}
   return {ok:tc===want,keys:tur.concat(sem),names:tur.concat(sem).map(full)};
 }
+const EX_EDITORS=['ONGARO MICHELE','FELISARI ROBERTO'];
+function exEdit(E,i,tr,det){
+  const old=det.querySelector('tr.ex-edit');if(old)old.remove();
+  const row=document.createElement('tr');row.className='ex-edit';const td=document.createElement('td');td.colSpan=7;row.append(td);
+  const di=document.createElement('input');di.type='date';di.value=i.date;di.min=E.year+'-01-01';di.max=E.year+'-12-31';
+  const ti=document.createElement('input');ti.type='time';ti.value=i.time;ti.step=300;
+  const chk=document.createElement('p');chk.className='ex-chk';
+  const save=document.createElement('button');save.type='button';save.className='primary';save.textContent='Salva';
+  const alt=document.createElement('button');alt.type='button';alt.hidden=true;
+  const no=document.createElement('button');no.type='button';no.textContent='Annulla';no.onclick=()=>row.remove();
+  const msg=document.createElement('p');msg.className='ex-chk';
+  let other=null;
+  const check=()=>{const d=di.value,tm=ti.value;other=null;alt.hidden=true;save.textContent='Salva';
+    if(!d||!tm){chk.textContent='Indica data e ora.';chk.className='ex-chk bad';save.disabled=true;return}save.disabled=false;
+    const wd=new Date(d+'T12:00').getDay(),hol=DATA&&DATA.holidays&&DATA.holidays[d];
+    const on=exTeamAt(d,tm),warn=[];
+    if(hol)warn.push('è festivo ('+hol+')');if(wd===0||wd===6)warn.push('è '+(wd===0?'domenica':'sabato'));
+    const dup=E.items.find(x=>x!==i&&x.date===d);if(dup)warn.push('quel giorno c’è già l’esercitazione della squadra '+dup.team);
+    if(on===null)chk.textContent='Il piano turni di quella data non è caricato: non posso verificare la squadra.';
+    else if(on===i.team)chk.textContent='Squadra '+i.team+' in turno a quell’ora.';
+    else{other=on;chk.textContent='A quell’ora non è in turno la squadra '+i.team+': è in turno la squadra '+on+'.';save.textContent='Salva comunque con squadra '+i.team;alt.hidden=false;alt.textContent='Salva con squadra '+on}
+    if(warn.length)chk.textContent+=' Attenzione: '+warn.join('; ')+'.';
+    chk.className='ex-chk '+((on===i.team&&!warn.length)?'ok':'bad')};
+  di.oninput=ti.oninput=check;
+  const doSave=async team=>{save.disabled=alt.disabled=no.disabled=true;msg.textContent='Salvo…';
+    const before={date:i.date,time:i.time,team:i.team};
+    i.date=di.value;i.time=ti.value;if(team)i.team=team;const nw=new Date(),z=n=>String(n).padStart(2,'0');i.changed={by:WHO.n,at:nw.getFullYear()+'-'+z(nw.getMonth()+1)+'-'+z(nw.getDate())+'T'+z(nw.getHours())+':'+z(nw.getMinutes()),from:before};
+    E.items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+    try{const API='https://api.github.com/repos/micheleongaro/turnazioni/contents/esercitazioni.json',hd={Authorization:'Bearer '+WHO.t,Accept:'application/vnd.github+json'};let done=false;
+      for(let n=0;n<3&&!done;n++){const g=await fetch(API+'?ref=main&t='+Date.now(),{headers:hd,cache:'no-store'});if(g.status===401||g.status===403)throw new Error('GitHub ha rifiutato il salvataggio (chiave scaduta o revocata).');
+        const sha=g.ok?(await g.json()).sha:null,body={message:'Esercitazione squadra '+i.team+' spostata al '+i.date+' '+i.time+' ('+WHO.n+')',content:btoa(JSON.stringify(await brEncrypt(E,PASS))),branch:'main'};if(sha)body.sha=sha;
+        const q=await fetch(API,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},hd),body:JSON.stringify(body)});if(q.ok){done=true;break}if(q.status===409||q.status===422)continue;throw new Error('Salvataggio non riuscito ('+q.status+').')}
+      if(!done)throw new Error('Qualcun altro sta salvando: riprova.');
+      const el=exListEl(E);el.id='ex-list';el.open=true;det.replaceWith(el);
+      const ok=document.createElement('p');ok.className='ex-chk ok';ok.textContent='Salvato. I colleghi vedono la nuova data entro 1–2 minuti.';el.querySelector('summary').after(ok);setTimeout(()=>ok.remove(),8000)}
+    catch(e){Object.assign(i,before);delete i.changed;E.items.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));msg.textContent=(e&&e.message)||'Salvataggio non riuscito.';save.disabled=alt.disabled=no.disabled=false}};
+  save.onclick=()=>doSave(null);alt.onclick=()=>doSave(other);
+  const lab=(t,el)=>{const l=document.createElement('label');l.textContent=t+' ';l.append(el);return l};
+  const f=document.createElement('div');f.className='ex-form';f.append(lab('Nuova data',di),lab('Ora',ti),save,alt,no);
+  const h=document.createElement('p');h.className='ex-chk';h.textContent='Esercitazione della squadra '+i.team+' (fascia '+i.fascia+', CE '+i.ce.split(' ')[0]+'): cambia data e ora, il sistema verifica la squadra in turno e aggiorna i partecipanti.';
+  td.append(h,f,chk,msg);tr.after(row);check();di.focus();
+}
 function exListEl(E){
   const det=document.createElement('details');det.className='panel ex-box';const sum=document.createElement('summary');sum.textContent=E.title+' · '+E.items.length+' esercitazioni';det.append(sum);
   const today=new Date().toISOString().slice(0,10),me=window.WHO&&WHO.n;const GI=['dom','lun','mar','mer','gio','ven','sab'];
-  const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti (dal piano turni)</th></tr></thead>';const tb=document.createElement('tbody');
+  const canEd=!!(window.WHO&&WHO.t&&EX_EDITORS.includes(WHO.n));
+  const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti (dal piano turni)</th>'+(canEd?'<th></th>':'')+'</tr></thead>';const tb=document.createElement('tbody');
   for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');const cr=exCrew(i);
     if(me&&cr&&cr.keys.includes(me))tr.classList.add('mine');
     for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':'')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
     const td=document.createElement('td');
     if(!cr)td.textContent='piano turni non ancora caricato';
     else{td.textContent=cr.names.join(', ')||'—';if(!cr.ok){const w=document.createElement('span');w.className='ex-warn';w.textContent='Squadra '+i.team+' non in turno a quell’ora: da ripianificare';td.prepend(w)}}
-    tr.append(td);tb.append(tr)}
+    tr.append(td);
+    if(canEd){const te=document.createElement('td'),b=document.createElement('button');b.type='button';b.className='ex-ed';b.textContent='Modifica';b.onclick=()=>exEdit(E,i,tr,det);te.append(b);tr.append(te)}
+    tb.append(tr)}
   t.append(tb);const w=document.createElement('div');w.className='ex-w';w.append(t);det.append(w);
   const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. I partecipanti sono ricavati dal piano turni pubblicato (fascia C: solo turnisti). ° = il CE non è il reperibile di quella settimana.';det.append(n);return det}
 function drawDownloads(){
