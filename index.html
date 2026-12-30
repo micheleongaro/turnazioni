@@ -369,7 +369,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.track .bar{transition:opacity .15s}}
-.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0}
+.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0} .ex-warn{display:block;color:var(--warn);font-weight:700}
 </style>
 
 <div id="lock" class="lock">
@@ -1501,15 +1501,34 @@ function exPlanSheets(E){
   for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia==='C'?'C se compatibile con lo scenario mensile':i.fascia,i.ce].map(v=>({v,s:2})))}
   return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,38,40],freeze:(E.rules||[]).length+3}];
 }
+/* partecipanti calcolati al momento dal piano turni caricato (si aggiornano da soli a ogni nuovo piano) */
+function exCrew(i){
+  const SO=window.Sostituto;if(!DATA||!DATA.teams||!SO)return null;
+  const k=Math.round((Date.UTC(+i.date.slice(0,4),+i.date.slice(5,7)-1,+i.date.slice(8,10))-Date.UTC(DATA.year,0,1))/864e5);
+  if(k<0||k>=(DATA.days||0))return null;
+  const h=+i.time.slice(0,2)+(+i.time.slice(3,5))/60,wd=new Date(i.date+'T12:00').getDay(),want=h<13?'1':'2';
+  const tc=(DATA.teams[i.team]||'').split('|')[k]||'';
+  if(!exCrew.c)exCrew.c=new Map();const C=p=>{let v=exCrew.c.get(p);if(!v){v=p.c.split('|');exCrew.c.set(p,v)}return v};
+  const full=n=>{const q=REP&&REP.personale&&REP.personale.people.find(x=>x.key===n);return q?(q.cog+' '+(q.nome||'')).trim():n};
+  const tur=[],sem=[];
+  for(const p of DATA.people){const c=(C(p)[k]||'').toUpperCase();
+    if(p.t[k]==='T'&&c===want)tur.push(p.n);
+    else if(p.t[k]==='S'&&i.fascia!=='C'&&/^[BC][12]$/.test(c)){const t=SO.times(c,wd);if(t&&t[0]<=h&&h<t[1]-0.75)sem.push(p.n)}}
+  return {ok:tc===want,keys:tur.concat(sem),names:tur.concat(sem).map(full)};
+}
 function exListEl(E){
   const det=document.createElement('details');det.className='panel ex-box';const sum=document.createElement('summary');sum.textContent=E.title+' · '+E.items.length+' esercitazioni';det.append(sum);
   const today=new Date().toISOString().slice(0,10),me=window.WHO&&WHO.n;const GI=['dom','lun','mar','mer','gio','ven','sab'];
-  const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti</th></tr></thead>';const tb=document.createElement('tbody');
-  for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');
-    const ppl=i.turnisti.concat(i.fascia==='C'?[]:i.semi.map(s=>s.replace(/ \((PTA|OL)\)$/,'')));if(me&&ppl.some(x=>x.startsWith(me+' ')||x===me))tr.classList.add('mine');
-    for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':''),ppl.join(', ')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}tb.append(tr)}
+  const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti (dal piano turni)</th></tr></thead>';const tb=document.createElement('tbody');
+  for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');const cr=exCrew(i);
+    if(me&&cr&&cr.keys.includes(me))tr.classList.add('mine');
+    for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':'')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+    const td=document.createElement('td');
+    if(!cr)td.textContent='piano turni non ancora caricato';
+    else{td.textContent=cr.names.join(', ')||'—';if(!cr.ok){const w=document.createElement('span');w.className='ex-warn';w.textContent='Squadra '+i.team+' non in turno a quell’ora: da ripianificare';td.prepend(w)}}
+    tr.append(td);tb.append(tr)}
   t.append(tb);const w=document.createElement('div');w.className='ex-w';w.append(t);det.append(w);
-  const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. ° = il CE non è il reperibile di quella settimana.';det.append(n);return det}
+  const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. I partecipanti sono ricavati dal piano turni pubblicato (fascia C: solo turnisti). ° = il CE non è il reperibile di quella settimana.';det.append(n);return det}
 function drawDownloads(){
   const box=document.getElementById('r-dl');box.innerHTML='';if(repState!=='ok')return;
   const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,ny=m===12?y+1:y,nm=m===12?1:m+1;
