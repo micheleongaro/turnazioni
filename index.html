@@ -369,6 +369,7 @@ a.call.alt{background:var(--sunk);color:var(--fg)}
 .rdl .rdl-msg{grid-column:1/-1;font-size:13px;color:var(--muted)}
 footer{margin-top:28px;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:no-preference){.track .bar{transition:opacity .15s}}
+.ex-box{margin:14px 0} .ex-box summary{cursor:pointer;font-weight:700;font-size:15px} .ex-w{overflow-x:auto;margin-top:10px} .ex-t{width:100%;border-collapse:collapse;font-size:14px} .ex-t th,.ex-t td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} .ex-t th{font-size:12px;color:var(--muted)} .ex-t td:first-child,.ex-t td:nth-child(2){white-space:nowrap} .ex-t tr.past td{opacity:.45} .ex-t tr.mine td{background:color-mix(in srgb,var(--warn) 12%,transparent);font-weight:600} .ex-n{font-size:12px;color:var(--muted);margin:8px 0 0}
 </style>
 
 <div id="lock" class="lock">
@@ -1308,7 +1309,8 @@ async function loadRep(){
   /* reperibilità oleodotti (appaltatore): file a parte, facoltativo */
   if(REP){const inRep=(REP.groups.OLE&&REP.groups.OLE.segs)?REP.groups.OLE:null;REP.groups.OLE=inRep||{segs:[]};try{const r=await fetch('oleodotti.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.segs&&(!inRep||String(o.generated||'')>String(inRep.generated||'')))REP.groups.OLE={segs:o.segs,generated:o.generated}}}catch(e){}}
   /* accordi: file a parte, aggiornato da Claude */
-  if(REP){try{const r=await fetch('accordi.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.accordi=o.items;if(location.hash==='#calendario')renderCal()}}}catch(e){}}
+  if(REP){try{const r=await fetch('accordi.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.accordi=o.items;if(location.hash==='#calendario')renderCal()}}}catch(e){}
+    try{const r=await fetch('esercitazioni.json',{cache:'no-store'});if(r.ok){const o=await decJSON(await r.json());if(o&&o.items){REP.esercitazioni=o;if(location.hash==='#reperibilita')renderRep()}}}catch(e){}}
   if(location.hash==='#reperibilita')renderRep();
   if(location.hash==='#sostituti')renderSost();
 }
@@ -1478,11 +1480,11 @@ function yearPlan(Y){
   /* riepilogo settimanale: dal venerdì al venerdì */
   let d=new Date(Y,0,1,12);while(d.getDay()!==5)d.setDate(d.getDate()-1);
   const R=[head('Programma di reperibilità '+Y+' · Deposito di Cremona'),[(REP.generated?'Dati del '+dt(REP.generated).slice(0,10):'')+(last&&last<B?' · programma disponibile fino al '+dt(last).slice(0,10):'')],[],
-    ['Settimana','CE','Manutenzione','Oleodotti','Amministrazione (sabato)'].map(v=>({v,s:1}))];
+    ['Settimana','CE','Manutenzione','Oleodotti','Amministrazione'].map(v=>({v,s:1}))];
   const iso=x=>x.getFullYear()+'-'+p2(x.getMonth()+1)+'-'+p2(x.getDate());
   while(iso(d)<(Y+1)+'-01-01'){const f=iso(d),n=new Date(d);n.setDate(n.getDate()+7);const sat=new Date(d);sat.setDate(sat.getDate()+1);
     const cell=(g,t)=>{const w=who(g,t);return w?{v:w.p+(w.v?' *':''),s:w.v?4:2}:{v:g==='OLE'?'programma non ancora comunicato':'da definire',s:2}};
-    R.push([{v:'ven '+f.slice(8,10)+'/'+f.slice(5,7)+' → ven '+iso(n).slice(8,10)+'/'+iso(n).slice(5,7),s:2},cell('CE',f+'T18:00'),cell('MAN',f+'T18:00'),cell('OLE',f+'T18:00'),cell('AMM',iso(sat)+'T08:00')]);d=n}
+    R.push([{v:'ven '+f.slice(8,10)+'/'+f.slice(5,7)+' → ven '+iso(n).slice(8,10)+'/'+iso(n).slice(5,7),s:2},cell('CE',f+'T18:00'),cell('MAN',f+'T18:00'),cell('OLE',f+'T18:00'),(()=>{const a=(G.AMM&&G.AMM.segs||[]).find(x=>x.from>=f+'T00:00'&&x.from<iso(n)+'T00:00');return a?{v:a.p+(a.v?' *':''),s:a.v?4:2}:{v:'da definire',s:2}})()]);d=n}
   R.push([],['* = variazione rispetto alla rotazione (in giallo). CE dal venerdì alle 15:10, manutenzione e oleodotti dal venerdì alle 17:00, fino al venerdì successivo.'],['Il programma oleodotti arriva mese per mese dall’appaltatore; le variazioni successive a questa data non sono incluse: per l’ultima versione riscarica il file dal sito.']);
   const S=[{name:'Riepilogo '+Y,rows:R,widths:[24,26,26,24,28],freeze:4}];
   for(const [g,nm] of [['CE','CE'],['MAN','Manutenzione'],['OLE','Oleodotti'],['AMM','Amministrazione']]){if(!G[g])continue;
@@ -1491,8 +1493,23 @@ function yearPlan(Y){
     S.push({name:nm,rows,widths:[6,18,6,18,28,14],freeze:3})}
   return S;
 }
-function downloadYear(btn,msg){try{const now=new Date(),Y=now.getMonth()===11?now.getFullYear()+1:now.getFullYear();const fn='Programma_reperibilita_'+Y+'.xlsx';
+function downloadYear(Y,btn,msg){try{const fn='Programma_reperibilita_'+Y+'.xlsx';
   const a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(yearPlan(Y)));a.download=fn;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel. Riprova.'}}
+function exPlanSheets(E){
+  const GI=['dom','lun','mar','mer','gio','ven','sab'],MS=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+  const rows=[[{v:E.title+' · Deposito di Cremona',s:3}],...(E.rules||[]).map(r=>[r]),[],['Data','Giorno','Ora','Squadra','Fascia simulata','CE','Turnisti in servizio','Semiturnisti in servizio','Svolta il','Scenario','Note'].map(v=>({v,s:1}))];
+  for(const i of E.items){const d=new Date(i.date+'T12:00');rows.push([i.date.split('-').reverse().join('/'),GI[d.getDay()],i.time,i.team,i.fascia,i.ce+(i.ceNote?' ('+i.ceNote+')':''),i.turnisti.join(', '),i.fascia==='C'?'— (fascia C: solo turnisti)':i.semi.join(', '),'','',''].map(v=>({v,s:2})))}
+  return [{name:'Esercitazioni '+E.year,rows,widths:[11,7,6,8,14,36,40,44,12,24,20],freeze:(E.rules||[]).length+3}];
+}
+function exListEl(E){
+  const det=document.createElement('details');det.className='panel ex-box';const sum=document.createElement('summary');sum.textContent=E.title+' · '+E.items.length+' esercitazioni';det.append(sum);
+  const today=new Date().toISOString().slice(0,10),me=window.WHO&&WHO.n;const GI=['dom','lun','mar','mer','gio','ven','sab'];
+  const t=document.createElement('table');t.className='ex-t';t.innerHTML='<thead><tr><th>Data</th><th>Ora</th><th>Squadra</th><th>Fascia</th><th>CE</th><th>Partecipanti</th></tr></thead>';const tb=document.createElement('tbody');
+  for(const i of E.items){const tr=document.createElement('tr');if(i.date<today)tr.className='past';const d=new Date(i.date+'T12:00');
+    const ppl=i.turnisti.concat(i.fascia==='C'?[]:i.semi.map(s=>s.replace(/ \((PTA|OL)\)$/,'')));if(me&&ppl.some(x=>x.startsWith(me+' ')||x===me))tr.classList.add('mine');
+    for(const v of [GI[d.getDay()]+' '+i.date.slice(8,10)+'/'+i.date.slice(5,7),i.time,i.team,i.fascia+(i.fascia==='A'?'':' (simulata)'),i.ce.split(' ')[0]+(i.ceNote?'°':''),ppl.join(', ')]){const td=document.createElement('td');td.textContent=v;tr.append(td)}tb.append(tr)}
+  t.append(tb);const w=document.createElement('div');w.className='ex-w';w.append(t);det.append(w);
+  const n=document.createElement('p');n.className='ex-n';n.textContent='Mercoledì alle 15:00 o venerdì alle 10:00; le fasce B e C sono simulate. ° = Felisari/Ongaro non reperibili quella settimana.';det.append(n);return det}
 function drawDownloads(){
   const box=document.getElementById('r-dl');box.innerHTML='';if(repState!=='ok')return;
   const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,ny=m===12?y+1:y,nm=m===12?1:m+1;
@@ -1501,7 +1518,10 @@ function drawDownloads(){
   for(const [yy,mm,lab,cls] of [[y,m,'Programma '+MESI[m-1],'primary'],[ny,nm,'Programma '+MESI[nm-1],'']]){
     const b=document.createElement('button');b.type='button';if(cls)b.className=cls;b.innerHTML=ico;b.append(lab);b.title=(cls?'Mese in corso':'Mese successivo')+': scarica il PDF';b.onclick=()=>downloadMonth(yy,mm,b,msg);box.append(b)}
   if(REP.personale&&REP.personale.people&&REP.personale.people.length){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Organigramma');b.title='Organigramma del deposito: scarica il PDF';b.onclick=()=>downloadOrg(b,msg);box.append(b)}
-  {const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Programma annuo (Excel)');b.title='Tutto l’anno, settimana per settimana: scarica il file Excel';b.onclick=()=>downloadYear(b,msg);box.append(b)}
+  const ceS=(REP.groups&&REP.groups.CE&&REP.groups.CE.segs)||[],c0=ceS.length?ceS[0].from:'9',c1=ceS.length?ceS[ceS.length-1].to:'0';
+  for(const Y of [y,y+1].filter(Y=>c0<=Y+'-01-31'&&c1>=Y+'-06-30')){const b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Reperibili '+Y+' (Excel)');b.title='Programma dei reperibili '+Y+', settimana per settimana';b.onclick=()=>downloadYear(Y,b,msg);box.append(b)}
+  if(REP.esercitazioni){const E=REP.esercitazioni,b=document.createElement('button');b.type='button';b.innerHTML=ico;b.append('Esercitazioni '+E.year+' (Excel)');b.title=E.title;b.onclick=()=>{try{const fn='Programma_esercitazioni_'+E.year+'.xlsx',a=document.createElement('a');a.href=URL.createObjectURL(xlsxBuild(exPlanSheets(E)));a.download=fn;document.body.append(a);a.click();a.remove();msg.textContent='Scaricato: '+fn}catch(e){msg.textContent='Non sono riuscito a creare il file Excel.'}};box.append(b);
+    const old=document.getElementById('ex-list');if(old)old.remove();const el=exListEl(E);el.id='ex-list';box.after(el)}
   box.append(msg);
 }
 function renderRep(){
